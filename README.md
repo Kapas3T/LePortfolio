@@ -10,16 +10,10 @@ Ajouter une autre page a mon site web où je fais essentiellement un  linktree q
 
 Cahier des charges 
 
-1. Imaginer l’ogranisation des pages et faire des sketchs page par page
-
-1.  Recherche et documentation
-
-1.  Homepage & about 
-
-1. Kapas3T page : là ou je mets ce qui est en rapport avec l’informatique
-
-1. _CX page : là ou je mets ce qui est en rapport avec la musique et le graphic design
-
-1. bot auto upload
-
-1. le linktree
+- [ ] Imaginer l’ogranisation des pages et faire des sketchs page par page
+- [ ] Recherche et documentation
+- [ ] Homepage & about 
+- [ ] Kapas3T page : là ou je mets ce qui est en rapport avec l’informatique
+- [ ] _CX page : là ou je mets ce qui est en rapport avec la musique et le graphic design
+- [ ] bot auto upload
+- [ ] le linktree
