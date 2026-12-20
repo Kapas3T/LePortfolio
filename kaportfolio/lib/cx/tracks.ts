@@ -310,6 +310,15 @@ export async function markProcessed(id: string, version: number, result: { durat
   return row ?? null;
 }
 
+/** Processing stopped for a reason that isn't the file's: back to pending, so `resumeProcessing` retries it at the next start. */
+export async function markInterrupted(id: string, version: number, message: string): Promise<void> {
+  await getDb().update(tracks)
+    .set({ processing: "pending", processingError: message, updatedAt: new Date() })
+    .where(and(eq(tracks.id, id), eq(tracks.version, version)));
+  onTrackChanged();
+}
+
+/** The file itself can't be used: this version is given up. */
 export async function markFailed(id: string, version: number, message: string): Promise<void> {
   await getDb().update(tracks)
     .set({ processing: "failed", processingError: message, updatedAt: new Date() })

@@ -6,7 +6,14 @@ import { TrackError } from "@/lib/server/http";
 
 const PEAKS_SAMPLE_RATE = 8000;
 
-/** Spawns `cmd` without a shell. Stdout goes to `onStdout` (drained without it); a non-zero exit rejects with the end of stderr. */
+/** The process ran and exited non-zero: unlike a spawn error or a kill, this says something about its input. */
+class ExitError extends Error {}
+
+/**
+ * Spawns `cmd` without a shell. Stdout goes to `onStdout` (drained without it).
+ * Rejects with an `ExitError` (holding the end of stderr) on a non-zero exit, with a plain Error when killed by a signal,
+ * and with the spawn error (ENOENT, EMFILE…) when it can't start.
+ */
 function spawnChecked(cmd: string, args: string[], onStdout?: (chunk: Buffer) => void): Promise<void> {
   return new Promise((resolve, reject) => {
     const child = spawn(cmd, args, { stdio: ["ignore", "pipe", "pipe"] });
@@ -18,7 +25,8 @@ function spawnChecked(cmd: string, args: string[], onStdout?: (chunk: Buffer) =>
     child.on("error", reject);
     child.on("close", (code, signal) => {
       if (code === 0) resolve();
-      else reject(new Error(`${cmd} exited with ${code ?? signal}: ${stderr.trim()}`));
+      else if (code !== null) reject(new ExitError(`${cmd} exited with ${code}: ${stderr.trim()}`));
+      else reject(new Error(`${cmd} was killed by ${signal}: ${stderr.trim()}`));
     });
   });
 }
@@ -33,8 +41,8 @@ export async function probeAudio(file: string): Promise<{ durationMs: number }> 
   try {
     await spawnChecked("ffprobe", ["-v", "error", "-show_entries", "format=duration:stream=codec_type", "-of", "json", file], (chunk) => { out += chunk; });
   } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === "ENOENT") throw e; // ffprobe itself is missing: not the file's fault
-    throw notAudio;
+    // Only ffprobe refusing the file says the file isn't audio; ffprobe missing or killed is not the file's fault.
+    throw e instanceof ExitError ? notAudio : e;
   }
   const info = JSON.parse(out) as { streams?: { codec_type?: string }[]; format?: { duration?: string } };
   const seconds = Number(info.format?.duration);

@@ -26,3 +26,14 @@ test("a text file is refused as not audio", async () => {
   await writeFile(tmp("x.wav"), "hello");
   await expect(probeAudio(tmp("x.wav"))).rejects.toMatchObject({ code: "not_audio" });
 });
+
+test("a probe that can't run is an error of its own, not a file that isn't audio", async () => {
+  const wav = await makeTone(tmp("t.wav"), 1, "wav");
+  const PATH = process.env.PATH;
+  process.env.PATH = "/nonexistent";
+  try {
+    await expect(probeAudio(wav)).rejects.toMatchObject({ code: "ENOENT" });
+  } finally {
+    process.env.PATH = PATH;
+  }
+});

@@ -4,10 +4,11 @@ import { sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { closeDb, getDb } from "@/lib/db";
 import { runMigrations } from "@/lib/db/migrate";
+import * as ffmpeg from "./ffmpeg";
 import { run } from "./ffmpeg";
 import { makeTone, processedTrack, resetMedia, streamOf, tmp } from "@/test/fixtures";
-import { whenIdle } from "./queue";
-import { hqFile, originalFile, trackDir, versionDir } from "./storage";
+import { resumeProcessing, whenIdle } from "./queue";
+import { flacFile, hlsDir, hqFile, originalFile, trackDir, versionDir } from "./storage";
 import {
   addVersion, createTrack, deleteTrack, getPublishedTracks, getTrack, getTrackByDiscordMessage, listTracks,
   recordDownload, recordPlay, setCover, toInternalTrack, toPublicTrack, updateTrack,
@@ -20,7 +21,10 @@ beforeEach(async () => {
   await getDb().execute(sql`truncate tracks, sessions`);
   await resetMedia();
 });
-afterEach(whenIdle);
+afterEach(async () => {
+  await whenIdle();
+  vi.restoreAllMocks();
+});
 afterAll(closeDb);
 
 const tracksRoot = () => path.dirname(trackDir("any"));
@@ -115,6 +119,34 @@ test("a new version that fails leaves the previous one live", async () => {
   expect(after).toMatchObject({ version: 2, liveVersion: 1, processing: "failed", hqExt: "flac" });
   expect(existsSync(hqFile(after)!)).toBe(true);
   expect(existsSync(versionDir(t.id, 2))).toBe(false);
+});
+
+test("a failure that isn't the file's fault keeps the upload, and processing resumes after a restart", async () => {
+  const t = await processedTrack("x");
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.spyOn(ffmpeg, "encodeFlac").mockRejectedValueOnce(new Error("ffmpeg was killed by SIGKILL"));
+  await addVersion(t.id, { body: streamOf(await makeTone(tmp("b.wav"), 2, "wav")), filename: "b.wav", maxBytes: 2 ** 30 });
+  await whenIdle();
+  const interrupted = (await getTrack(t.id))!;
+  expect(interrupted).toMatchObject({ version: 2, liveVersion: 1, processing: "pending" });
+  expect(interrupted.processingError).toBeTruthy();
+  expect(log).toHaveBeenCalled();
+  expect(existsSync(originalFile(t.id, 2, "wav"))).toBe(true); // the upload is kept
+  expect(existsSync(hlsDir(t.id, 2))).toBe(false); // what was derived from it is not
+  expect(existsSync(flacFile(t.id, 2))).toBe(false);
+  expect(existsSync(hqFile(interrupted)!)).toBe(true); // v1 still plays
+  await resumeProcessing(); // what instrumentation.ts does at startup
+  await whenIdle();
+  expect(await getTrack(t.id)).toMatchObject({ version: 2, liveVersion: 2, processing: "ready", processingError: null });
+});
+
+test("a version uploaded before the first one is processed waits for its own turn", async () => {
+  const t = await createTrack({ body: streamOf(await makeTone(tmp("a.wav"), 2, "wav")), filename: "a.wav", maxBytes: 2 ** 30 });
+  await addVersion(t.id, { body: streamOf(await makeTone(tmp("b.wav"), 2, "wav")), filename: "b.wav", maxBytes: 2 ** 30 });
+  await whenIdle();
+  expect(await getTrack(t.id)).toMatchObject({ version: 2, liveVersion: 2, processing: "ready" });
+  expect(existsSync(versionDir(t.id, 1))).toBe(false);
+  expect(existsSync(originalFile(t.id, 2, "wav"))).toBe(true);
 });
 
 test("uploads over the cap are refused and leave no file", async () => {

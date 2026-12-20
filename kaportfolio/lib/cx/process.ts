@@ -3,7 +3,7 @@ import path from "node:path";
 import { TrackError } from "@/lib/server/http";
 import { computePeaks, encodeFlac, encodeHls, probeAudio } from "./ffmpeg";
 import { flacFile, hlsDir, originalFile, trackDir, versionDir } from "./storage";
-import { getTrack, markFailed, markProcessed, markProcessing } from "./tracks";
+import { getTrack, markFailed, markInterrupted, markProcessed, markProcessing } from "./tracks";
 
 /** Lossless sources that become FLAC for max quality; every other format is served as uploaded. */
 const TO_FLAC = new Set(["wav", "aif", "aiff"]);
@@ -25,9 +25,18 @@ export async function processTrack(id: string): Promise<void> {
     if (TO_FLAC.has(ext)) await encodeFlac(source, flacFile(id, version));
     result = { durationMs, peaks, hqExt: TO_FLAC.has(ext) ? "flac" : ext };
   } catch (e) {
-    await rm(versionDir(id, version), { recursive: true, force: true });
-    if (!(e instanceof TrackError)) console.error(`cx: processing ${id} v${version} failed`, e);
-    await markFailed(id, version, e instanceof TrackError ? e.message : "Processing failed: this file couldn't be converted.");
+    if (e instanceof TrackError && e.code === "not_audio") {
+      // The file itself is unusable: this version goes.
+      await rm(versionDir(id, version), { recursive: true, force: true });
+      await markFailed(id, version, e.message);
+      return;
+    }
+    // Not the file's fault (ffmpeg missing or killed, disk full…): an upload is never lost. Only what was derived
+    // from it goes, and the version waits for the next start to be processed again.
+    console.error(`cx: processing ${id} v${version} interrupted`, e);
+    await rm(hlsDir(id, version), { recursive: true, force: true });
+    await rm(flacFile(id, version), { force: true });
+    await markInterrupted(id, version, "Processing was interrupted; it will resume when the server restarts.");
     return;
   }
 

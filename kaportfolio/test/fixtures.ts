@@ -34,9 +34,22 @@ export function streamOf(source: string | Uint8Array): ReadableStream<Uint8Array
   });
 }
 
+/**
+ * `dir` resolved, if it is a `.test-media` folder; throws otherwise. `.env.test` doesn't override a MEDIA_DIR already
+ * set in the shell, so without this a test run could wipe real media.
+ */
+export function testMediaDir(dir: string): string {
+  const resolved = path.resolve(dir);
+  if (path.basename(resolved) !== ".test-media") {
+    throw new Error(`Refusing to delete ${resolved}: tests only delete a folder named .test-media (check MEDIA_DIR).`);
+  }
+  return resolved;
+}
+
 export async function resetMedia(): Promise<void> {
-  await rm(env.mediaDir, { recursive: true, force: true });
-  await mkdir(env.mediaDir, { recursive: true });
+  const dir = testMediaDir(env.mediaDir);
+  await rm(dir, { recursive: true, force: true });
+  await mkdir(dir, { recursive: true });
 }
 
 /** A 2 s track, uploaded and processed (still a draft). The track service is loaded lazily so tests of ffmpeg alone don't need it. */
