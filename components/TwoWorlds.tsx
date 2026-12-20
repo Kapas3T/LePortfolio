@@ -16,7 +16,8 @@ import {
   Each name stretches along Archivo's width axis while it is on stage.
 */
 
-export default function TwoWorlds() {
+/** studyYear: "First", "Second"… as in "First-year developer". */
+export default function TwoWorlds({ studyYear }: { studyYear: string }) {
   const sectionRef = useRef<HTMLElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const nightRef = useRef<HTMLDivElement>(null);
@@ -109,7 +110,7 @@ export default function TwoWorlds() {
           tone="day"
           name="Kapas3T"
           title="The code stuff."
-          body="First-year developer at EPFL and proud member of the LEIT (Labo école IT). Software, networks and the web: projects, certifications and the road that led here."
+          body={`${studyYear}-year developer at EPFL and proud member of the LEIT (Labo école IT). Software, networks and the web: projects, stats and habits, live from GitHub.`}
           link="Open Kapas3T"
           href="/code"
           size="text-[clamp(4rem,14.5vw,15.5rem)]"

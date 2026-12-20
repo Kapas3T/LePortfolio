@@ -145,6 +145,43 @@ body {
     }
   }
 
+  /*
+    404: the code is set like the hero name (2.32em is "404" at wdth 125, weight 800),
+    low enough that the text above and the meter's bounce both fit on one screen.
+  */
+  .not-found-code {
+    font-size: min(calc(100cqw / 2.34), 40svh);
+    line-height: 0.8;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+  }
+
+  /* Once risen, its digits pulse like a level meter on a beat, in a ripple from the left. */
+  .meter-idle {
+    display: inline-block;
+    transform-origin: 50% 100%;
+    animation: meter-idle 1.1s var(--ease-out) infinite;
+    animation-delay: calc(1.6s + var(--i) * 90ms);
+  }
+
+  @keyframes meter-idle {
+    0%,
+    60%,
+    100% {
+      transform: none;
+    }
+    12% {
+      transform: scaleY(1.14);
+    }
+    30% {
+      transform: scaleY(0.98);
+    }
+    45% {
+      transform: scaleY(1.02);
+    }
+  }
+
   /* The nav logo waits until the hero name has flown into its place. */
   [data-nav-logo] {
     transition: opacity 0.25s var(--ease-out);
@@ -286,6 +323,7 @@ body {
   .intro-fade,
   .hero-rise,
   .hero-line,
+  .meter-idle,
   [data-reveal] :is(.grow-x, .grow-y, .cal-col, .pop) {
     animation: none;
     opacity: 1;

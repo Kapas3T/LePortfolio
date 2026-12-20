@@ -1,3 +1,5 @@
+import { getCalendar } from "@/lib/calendar";
+
 const EMAIL = "contact@kapas3t.com";
 
 const socials = [
@@ -8,7 +10,8 @@ const socials = [
   { name: "X", href: "https://x.com/Kapas3T" },
 ];
 
-export default function Contact() {
+export default async function Contact() {
+  const { year } = await getCalendar();
   return (
     <section
       id="contact"
@@ -45,7 +48,7 @@ export default function Contact() {
         {/* The hero's signal, finally at rest. */}
         <div aria-hidden className="mt-10 h-px bg-signal-night" />
         <div className="mt-5 flex justify-between text-[0.9375rem] text-dim-night">
-          <p>© 2026 kapas</p>
+          <p>© {year} kapas</p>
           <a href="#top" className="transition-colors duration-300 hover:text-paper">
             Back to top
           </a>

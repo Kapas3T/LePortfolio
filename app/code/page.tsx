@@ -9,9 +9,13 @@ import CountUp from "@/components/code/CountUp";
 import HourChart from "@/components/code/HourChart";
 import { getGitHub, GITHUB_USER } from "@/lib/github";
 
+const description = "The code stuff of kapas: projects, contributions and habits, live from GitHub.";
+
 export const metadata: Metadata = {
   title: "Kapas3T",
-  description: "The code stuff of kapas: projects, contributions and habits, live from GitHub.",
+  description,
+  // Replaces the layout's openGraph whole; the preview image is still inherited.
+  openGraph: { title: "Kapas3T", description, siteName: "kapas", type: "website" },
 };
 
 const PROJECTS_SHOWN = 6;
