@@ -8,7 +8,7 @@ function required(name: string): string {
 
 export const env = {
   get databaseUrl() { return required("DATABASE_URL"); },
-  get mediaDir() { return path.resolve(process.env.MEDIA_DIR || "media"); },
+  get mediaDir() { return path.resolve(/*turbopackIgnore: true*/ process.env.MEDIA_DIR || "media"); },
   get publicUrl() { return process.env.PUBLIC_URL || "http://localhost:3000"; },
   get signingSecret() {
     const value = required("MEDIA_SIGNING_SECRET");
