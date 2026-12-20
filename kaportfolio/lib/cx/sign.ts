@@ -11,6 +11,12 @@ export function signPath(path: string, ttlSeconds: number, now = Date.now()): st
   return `${path}?e=${e}&s=${mac(path, e).toString("base64url")}`;
 }
 
+/** Whether the request's `?e&s` sign `path`: the route rebuilds the path from its params. */
+export function isSignedRequest(request: Request, path: string): boolean {
+  const { searchParams } = new URL(request.url);
+  return verifySignature(path, searchParams.get("e"), searchParams.get("s"));
+}
+
 export function verifySignature(path: string, e: string | null, s: string | null, now = Date.now()): boolean {
   if (!e || !s || !/^\d+$/.test(e)) return false;
   if (Number(e) * 1000 <= now) return false;

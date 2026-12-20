@@ -1,5 +1,5 @@
-import { createWriteStream, existsSync } from "node:fs";
-import { mkdir, open, rm } from "node:fs/promises";
+import { createReadStream, createWriteStream, existsSync } from "node:fs";
+import { mkdir, open, readdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
 import type { Track } from "@/lib/db/schema";
@@ -24,6 +24,46 @@ export function hqFile(track: Track): string | null {
   // `originalExt` describes the latest upload, which may not be the live version: look at the disk instead.
   if (track.hqExt === "flac" && existsSync(flac)) return flac;
   return originalFile(track.id, track.liveVersion, track.hqExt);
+}
+
+/** The upload of the live version, found on disk: the `original*` columns describe the latest upload, which may not be live yet. */
+export async function liveOriginalFile(track: Track): Promise<{ file: string; ext: string } | null> {
+  if (track.liveVersion == null) return null;
+  const dir = versionDir(track.id, track.liveVersion);
+  for (const name of (await ifExists(readdir(dir))) ?? []) {
+    const ext = /^original\.([a-z0-9]+)$/.exec(name)?.[1];
+    if (ext) return { file: path.join(dir, name), ext };
+  }
+  return null;
+}
+
+/** What `pending` resolves to, or null when it failed because the file or folder doesn't exist. */
+export async function ifExists<T>(pending: Promise<T>): Promise<T | null> {
+  try {
+    return await pending;
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw e;
+  }
+}
+
+/**
+ * `file`, or the inclusive byte range of it, as a web stream for a response body. The file is opened at the first read:
+ * a body nobody reads (Next answers HEAD with GET and drops the body) must not hold a descriptor open.
+ */
+export function readStream(file: string, range?: { start: number; end: number }): ReadableStream<Uint8Array> {
+  let chunks: AsyncIterator<Buffer> | undefined;
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      chunks ??= createReadStream(file, range)[Symbol.asyncIterator]();
+      const { done, value } = await chunks.next();
+      if (done) controller.close();
+      else controller.enqueue(new Uint8Array(value.buffer, value.byteOffset, value.byteLength));
+    },
+    async cancel() {
+      await chunks?.return?.(); // destroys the file stream, which closes the descriptor
+    },
+  }, { highWaterMark: 0 });
 }
 
 function formatBytes(bytes: number): string {
