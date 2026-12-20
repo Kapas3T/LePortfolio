@@ -185,6 +185,7 @@ function World({
         </div>
         <Link
           href={href}
+          transitionTypes={["nav-forward"]}
           className={`world-cta justify-self-start rounded-full px-7 py-3.5 text-[clamp(1.125rem,1.5vw,1.375rem)] font-semibold md:justify-self-end ${
             day ? "bg-signal text-paper hover:bg-ink" : "bg-signal-night text-night hover:bg-paper"
           }`}
@@ -199,6 +200,7 @@ function World({
         {hasPage ? (
           <Link
             href={href}
+            transitionTypes={["nav-forward"]}
             className={`block w-fit transition-colors duration-500 ${day ? "hover:text-signal" : "hover:text-signal-night"}`}
           >
             {name}

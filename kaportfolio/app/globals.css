@@ -192,6 +192,80 @@ body {
   }
 
   /*
+    The nav's scrim (Nav.tsx): the surface's own color, solid behind the links and fading out
+    below them. Hidden while the hero name is still flying through the nav.
+  */
+  .nav-scrim {
+    position: absolute;
+    inset: 0 0 -1.5rem;
+    pointer-events: none;
+    transition: opacity 0.3s var(--ease-out);
+  }
+
+  .nav-scrim-day {
+    background: linear-gradient(to bottom, var(--alu) 60%, transparent);
+  }
+
+  .nav-scrim-night {
+    background: linear-gradient(to bottom, var(--night) 60%, transparent);
+  }
+
+  html[data-hero="open"] .nav-scrim {
+    opacity: 0;
+  }
+
+  /* The phone menu (Nav.tsx): a full-screen dialog. Its links rise in one after another. */
+  .site-menu {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .site-menu::backdrop {
+    background: transparent;
+  }
+
+  .site-menu[open] {
+    animation: menu-in 0.4s var(--ease-out) both;
+  }
+
+  .site-menu[open] .site-menu-item {
+    animation: menu-item 0.8s var(--ease-expo) both;
+    animation-delay: calc(60ms + var(--i) * 45ms);
+  }
+
+  .site-menu[data-state="closing"] {
+    animation: menu-out 0.22s var(--ease-out) both;
+  }
+
+  @keyframes menu-in {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @keyframes menu-out {
+    to {
+      opacity: 0;
+    }
+  }
+
+  @keyframes menu-item {
+    from {
+      opacity: 0;
+      transform: translateY(1.5rem);
+    }
+  }
+
+  /*
     Code page entrances, played once when a block scrolls into view (see InView).
     Transform and opacity only. --d staggers bars and --col sweeps the heat grid week by week.
   */
@@ -324,9 +398,18 @@ body {
   .hero-rise,
   .hero-line,
   .meter-idle,
+  .site-menu,
+  .site-menu .site-menu-item,
   [data-reveal] :is(.grow-x, .grow-y, .cal-col, .pop) {
     animation: none;
     opacity: 1;
+  }
+
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
   }
 
   .work-name,
@@ -334,5 +417,70 @@ body {
   .sweep-link,
   .world-cta {
     transition: none;
+  }
+}
+
+/*
+  Page transitions (components/PageTransition.tsx wraps each page).
+  Going deeper, to /code, slides the content left; coming back slides it right.
+  The old page leaves fast, the new one arrives more gently. The header stays put.
+  Opacity and transform only.
+*/
+::view-transition {
+  pointer-events: none;
+}
+
+::view-transition-old(.nav-forward) {
+  --vt-offset: -3rem;
+}
+
+::view-transition-new(.nav-forward) {
+  --vt-offset: 3rem;
+}
+
+::view-transition-old(.nav-back) {
+  --vt-offset: 3rem;
+}
+
+::view-transition-new(.nav-back) {
+  --vt-offset: -3rem;
+}
+
+::view-transition-old(.nav-forward),
+::view-transition-old(.nav-back) {
+  animation:
+    160ms var(--ease-out) both vt-fade reverse,
+    420ms var(--ease-expo) both vt-slide reverse;
+}
+
+::view-transition-new(.nav-forward),
+::view-transition-new(.nav-back) {
+  animation:
+    260ms var(--ease-out) 140ms both vt-fade,
+    560ms var(--ease-expo) both vt-slide;
+}
+
+::view-transition-group(site-header) {
+  animation: none;
+  z-index: 100;
+}
+
+::view-transition-old(site-header) {
+  display: none;
+}
+
+::view-transition-new(site-header) {
+  animation: none;
+}
+
+@keyframes vt-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes vt-slide {
+  from {
+    translate: var(--vt-offset) 0;
   }
 }
