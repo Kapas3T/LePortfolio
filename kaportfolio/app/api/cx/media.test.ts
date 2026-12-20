@@ -72,10 +72,24 @@ test("the playlist only contains signed, expiring URLs and never the raw key", a
   expect(body).toMatch(new RegExp(`URI="/api/cx/${t.id}/v/1/key\\?e=\\d+&s=[\\w-]+"`));
   const segments = body.split("\n").filter((l) => l.includes("seg_"));
   expect(segments.length).toBeGreaterThan(0);
-  for (const line of segments) expect(line).toMatch(new RegExp(`^/api/cx/${t.id}/v/1/seg/seg_\\d{3}\\.ts\\?e=\\d+&s=[\\w-]+$`));
+  for (const line of segments) expect(line).toMatch(new RegExp(`^/api/cx/${t.id}/v/1/seg/seg_\\d{3,}\\.ts\\?e=\\d+&s=[\\w-]+$`));
   const keyBytes = await readFile(join(hlsDir(t.id, 1), "key.bin"));
   expect(body).not.toContain(keyBytes.toString("hex"));
   expect(body).not.toContain(env.mediaDir);
+});
+
+test("tracks longer than 999 segments keep playing: seg_1000.ts is signed and served", async () => {
+  // ffmpeg's seg_%03d grows to four digits past 999 segments (about 100 minutes).
+  const t = await publishedTrack({ mode: "stream_only" });
+  const dir = hlsDir(t.id, 1);
+  const stored = await readFile(join(dir, "index.m3u8"), "utf8");
+  await writeFile(join(dir, "index.m3u8"), stored.replace("#EXT-X-ENDLIST", "#EXTINF:6.000000,\nseg_1000.ts\n#EXT-X-ENDLIST"));
+  await writeFile(join(dir, "seg_1000.ts"), await readFile(join(dir, "seg_000.ts")));
+  const line = (await playlist(t.id)).split("\n").find((l) => l.includes("seg_1000.ts"));
+  expect(line).toMatch(new RegExp(`^/api/cx/${t.id}/v/1/seg/seg_1000\\.ts\\?e=\\d+&s=[\\w-]+$`));
+  const res = await seg(t.id, 1, "seg_1000.ts", query(line!));
+  expect(res.status).toBe(200);
+  expect(Buffer.from(await res.arrayBuffer())).toEqual(await readFile(join(dir, "seg_000.ts")));
 });
 
 test("drafts and unknown tracks give 404 to visitors", async () => {
@@ -196,6 +210,56 @@ test("code mode: wrong codes count down, the fifth locks, the right one gives a 
   expect(await (await download(t.id, undefined, "7.7.7.7")).json()).toEqual({ error: "wrong_code", remaining: 4 });
   const notJson = await downloadPOST(req(`/api/cx/${t.id}/download`, { "cf-connecting-ip": "7.7.7.7" }, { method: "POST", body: "{" }), params({ id: t.id }));
   expect(await notJson.json()).toEqual({ error: "wrong_code", remaining: 3 });
+});
+
+/** A code request whose body arrives `delayMs` after its headers, like a slow upload. */
+function slowDownload(id: string, code: string, ip: string, delayMs: number) {
+  const bytes = new TextEncoder().encode(JSON.stringify({ code }));
+  const body = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+      controller.enqueue(bytes);
+      controller.close();
+    },
+  });
+  const init = { method: "POST", headers: { "cf-connecting-ip": ip, "content-type": "application/json" }, body, duplex: "half" };
+  return downloadPOST(new Request(`http://localhost/api/cx/${id}/download`, init as RequestInit), params({ id }));
+}
+
+test("concurrent guesses can't get past the lock, and the right code doesn't lift it", async () => {
+  const t = await publishedTrack({ mode: "code" });
+  const wrongs = Array.from({ length: 30 }, (_, i) => String(i).padStart(4, "0")).filter((c) => c !== t.downloadCode).slice(0, 20);
+  // Every request passes its first checks before any body arrives; the right code comes last.
+  const responses = await Promise.all([...wrongs, t.downloadCode!].map((code) => slowDownload(t.id, code, "6.6.6.6", 500)));
+  const statuses = responses.map((r) => r.status);
+  expect(statuses.filter((s) => s === 401)).toHaveLength(4);
+  expect(statuses.filter((s) => s === 200)).toHaveLength(0);
+  expect(statuses.at(-1)).toBe(429);
+  expect((await download(t.id, t.downloadCode!, "6.6.6.6")).status).toBe(429);
+});
+
+test("IPv6 visitors are limited by their /64, IPv4-mapped addresses as IPv4", async () => {
+  const t = await publishedTrack({ mode: "code" });
+  const wrong = t.downloadCode === "0000" ? "1111" : "0000";
+  for (let i = 1; i <= 5; i++) await download(t.id, wrong, `2001:db8:1:2::${i.toString(16)}`);
+  expect((await download(t.id, t.downloadCode!, "2001:db8:1:2:ffff:ffff:ffff:ffff")).status).toBe(429);
+  expect((await download(t.id, t.downloadCode!, "2001:DB8:1:2:0:0:0:abcd")).status).toBe(429);
+  expect((await download(t.id, t.downloadCode!, "2001:db8:1:3::1")).status).toBe(200);
+  for (let i = 0; i < 5; i++) await download(t.id, wrong, "203.0.113.9");
+  expect((await download(t.id, t.downloadCode!, "::ffff:203.0.113.9")).status).toBe(429);
+});
+
+test("100 wrong codes on one track, from any addresses, lock its code for everyone", async () => {
+  const t = await publishedTrack({ mode: "code" });
+  const other = await publishedTrack({ mode: "code", title: "Other" });
+  const wrong = t.downloadCode === "0000" ? "1111" : "0000";
+  const ip = (i: number) => `198.51.${Math.floor(i / 250)}.${(i % 250) + 1}`;
+  for (let i = 0; i < 99; i++) expect((await download(t.id, wrong, ip(i))).status).toBe(401);
+  const hundredth = await download(t.id, wrong, ip(99));
+  expect(hundredth.status).toBe(429);
+  expect((await hundredth.json()).retryAfterMs).toBeGreaterThan(899_000);
+  expect((await download(t.id, t.downloadCode!, "192.0.2.77")).status).toBe(429); // a new visitor, the right code
+  expect((await download(other.id, other.downloadCode!, "192.0.2.77")).status).toBe(200); // other tracks are not affected
 });
 
 test("stream-only tracks have no download, open tracks need no code", async () => {

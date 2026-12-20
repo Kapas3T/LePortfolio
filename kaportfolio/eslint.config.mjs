@@ -12,6 +12,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Uploaded media: HLS segments are named *.ts but are MPEG-TS audio, not TypeScript.
+    "media/**",
+    ".test-media/**",
   ]),
 ]);
 

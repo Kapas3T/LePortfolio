@@ -21,7 +21,7 @@ export async function GET(_request: Request, { params }: Context) {
   const base = `/api/cx/${track.id}/v/${live}`;
   const body = stored
     .replaceAll('URI="key"', `URI="${signPath(`${base}/key`, KEY_TTL)}"`)
-    .replace(/^seg_\d{3}\.ts$/gm, (segment) => signPath(`${base}/seg/${segment}`, SEGMENT_TTL));
+    .replace(/^seg_\d{3,}\.ts$/gm, (segment) => signPath(`${base}/seg/${segment}`, SEGMENT_TTL));
   return new Response(body, {
     headers: { "content-type": "application/vnd.apple.mpegurl", "cache-control": "no-store" },
   });

@@ -1,5 +1,5 @@
 import { canListen, isAdminRequest } from "@/lib/cx/access";
-import { codeLimiter } from "@/lib/cx/limiter";
+import { codeLimiter, limitAddress, trackCodeLimiter, type LimitState } from "@/lib/cx/limiter";
 import { signPath } from "@/lib/cx/sign";
 import { getTrack } from "@/lib/cx/tracks";
 import { clientIp } from "@/lib/server/internal";
@@ -19,23 +19,32 @@ async function readCode(request: Request): Promise<string | undefined> {
   return undefined;
 }
 
-/** Checks the code in code mode, then hands out a one-minute link to the file. */
+/** A 429 when any of the limits is locked, with the longest wait; null otherwise. */
+const lockedResponse = (...states: LimitState[]) => {
+  const retryAfterMs = Math.max(0, ...states.filter((s) => s.locked).map((s) => s.retryAfterMs));
+  return retryAfterMs > 0 ? Response.json({ error: "locked", retryAfterMs }, { status: 429 }) : null;
+};
+
+/**
+ * Checks the code in code mode, then hands out a one-minute link to the file. The code is read first; checking the
+ * limits, comparing and counting then run with no `await` in between, so concurrent guesses can't slip past a lock.
+ */
 export async function POST(request: Request, { params }: Context) {
   const track = await getTrack((await params).id);
   if (!track || !canListen(track, await isAdminRequest())) return Response.json({ error: "not_found" }, { status: 404 });
   if (track.downloadMode === "stream_only") return Response.json({ error: "not_downloadable" }, { status: 403 });
 
   if (track.downloadMode === "code") {
-    const key = `${track.id}:${clientIp(request)}`;
-    const state = codeLimiter.check(key);
-    if (state.locked) return Response.json({ error: "locked", retryAfterMs: state.retryAfterMs }, { status: 429 });
     const code = await readCode(request);
+    const visitor = `${track.id}:${limitAddress(clientIp(request))}`;
+    const refused = lockedResponse(codeLimiter.check(visitor), trackCodeLimiter.check(track.id));
+    if (refused) return refused;
     if (code !== track.downloadCode) {
-      const after = codeLimiter.fail(key);
-      if (after.locked) return Response.json({ error: "locked", retryAfterMs: after.retryAfterMs }, { status: 429 });
-      return Response.json({ error: "wrong_code", remaining: after.remaining }, { status: 401 });
+      const after = codeLimiter.fail(visitor);
+      return lockedResponse(after, trackCodeLimiter.fail(track.id))
+        ?? Response.json({ error: "wrong_code", remaining: after.remaining }, { status: 401 });
     }
-    codeLimiter.clear(key);
+    codeLimiter.clear(visitor);
   }
   return Response.json({ url: signPath(`/api/cx/${track.id}/file`, LINK_TTL) });
 }

@@ -8,7 +8,7 @@ import { getTrack } from "@/lib/cx/tracks";
 type Context = { params: Promise<{ id: string; version: string; file: string }> };
 
 /** Only segment names reach the disk: nothing else of the HLS folder (the key, the playlist) is served from here. */
-const SEGMENT = /^seg_\d{3}\.ts$/;
+const SEGMENT = /^seg_\d{3,}\.ts$/;
 
 /** An encrypted segment of the live version, for a signed URL from the playlist. */
 export async function GET(request: Request, { params }: Context) {
