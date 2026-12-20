@@ -1,26 +1,300 @@
 @import "tailwindcss";
 
+/*
+  kapas — tokens
+  Day is the code side (Kapas3T), night is the sound side (_CX).
+  One accent: the signal blue, a little brighter on night so it holds contrast.
+*/
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --alu: #e4e6ea;
+  --ink: #101218;
+  --dim-day: #575d6c;
+  --signal: #2340ff;
+  --night: #090c2b;
+  --paper: #eef0f4;
+  --dim-night: #8e95aa;
+  --signal-night: #7084ff;
+  --page-x: clamp(1.25rem, 4vw, 3.5rem);
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  /* Contributions heat grid: one hue, light to dark, on the aluminium surface. */
+  --cal-0: #d5d8de;
+  --cal-1: #c2c9ff;
+  --cal-2: #8e9dff;
+  --cal-3: #5a6fff;
+  --cal-4: #2340ff;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-alu: var(--alu);
+  --color-ink: var(--ink);
+  --color-dim-day: var(--dim-day);
+  --color-signal: var(--signal);
+  --color-night: var(--night);
+  --color-paper: var(--paper);
+  --color-dim-night: var(--dim-night);
+  --color-signal-night: var(--signal-night);
+  --font-sans: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+  --spacing-page: var(--page-x);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+/* Archivo's width axis: 62 (condensed) to 125 (expanded). */
+@utility wdth-* {
+  font-variation-settings: "wdth" --value(integer);
+}
+
+html {
+  background: var(--alu);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  font-synthesis: none;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-size: 1.0625rem;
+  line-height: 1.55;
+}
+
+::selection {
+  background: var(--signal);
+  color: var(--paper);
+}
+
+:focus-visible {
+  outline: 2px solid var(--signal);
+  outline-offset: 4px;
+  border-radius: 2px;
+}
+
+.on-night :focus-visible {
+  outline-color: var(--signal-night);
+}
+
+@layer components {
+  /* The one orchestrated entrance: text arrives after the signal has drawn itself. */
+  .intro-fade {
+    animation: intro-fade 1s var(--ease-out) both;
+    animation-delay: var(--intro-delay, 1.4s);
+  }
+
+  @keyframes intro-fade {
+    from {
+      opacity: 0;
+      transform: translateY(0.6rem);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  /* Hero: the name fills the stage width (3.71em is "kapas" at wdth 125, weight 800). */
+  .hero-word {
+    font-size: min(calc(100cqw / 3.71), 56svh);
+    line-height: 0.8;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+  }
+
+  /* Clipped only along the bottom, so letters rise from a line and can still stretch upward. */
+  .hero-clip {
+    display: inline-block;
+    padding-bottom: 0.24em;
+    clip-path: inset(-80% -20% 0 -20%);
+    transform-origin: 50% 100%;
+  }
+
+  .hero-rise {
+    display: inline-block;
+    font-variation-settings: "wdth" 125;
+    transition: color 0.35s var(--ease-out);
+    animation:
+      hero-rise 1.15s var(--ease-expo) both,
+      hero-open 1.5s var(--ease-out) both;
+    animation-delay: calc(0.15s + var(--i) * 70ms), 0.55s;
+  }
+
+  .hero-clip.is-hot .hero-rise {
+    color: var(--signal);
+  }
+
+  .hero-line {
+    transform-origin: 0 50%;
+    animation: hero-line 1.4s var(--ease-out) 0.35s both;
+  }
+
+  @keyframes hero-rise {
+    from {
+      transform: translateY(140%);
+    }
+  }
+
+  @keyframes hero-open {
+    from {
+      font-variation-settings: "wdth" 62;
+    }
+  }
+
+  @keyframes hero-line {
+    from {
+      transform: scaleX(0);
+    }
+  }
+
+  /* The nav logo waits until the hero name has flown into its place. */
+  [data-nav-logo] {
+    transition: opacity 0.25s var(--ease-out);
+  }
+
+  html[data-hero="open"] [data-nav-logo] {
+    opacity: 0;
+  }
+
+  /*
+    Code page entrances, played once when a block scrolls into view (see InView).
+    Transform and opacity only. --d staggers bars and --col sweeps the heat grid week by week.
+  */
+  [data-reveal="wait"] :is(.grow-x, .grow-y, .cal-col, .pop) {
+    opacity: 0;
+  }
+
+  [data-reveal="go"] .grow-y {
+    transform-origin: 50% 100%;
+    animation: grow-y 0.9s var(--ease-expo) both;
+    animation-delay: calc(var(--d, 0) * 28ms);
+  }
+
+  [data-reveal="go"] .grow-x {
+    transform-origin: 0 50%;
+    animation: grow-x 1s var(--ease-expo) both;
+    animation-delay: calc(var(--d, 0) * 70ms);
+  }
+
+  [data-reveal="go"] .cal-col {
+    transform-origin: 50% 0;
+    animation: drop 0.7s var(--ease-expo) both;
+    animation-delay: calc(var(--col, 0) * 12ms);
+  }
+
+  [data-reveal="go"] .pop {
+    animation: pop 0.7s var(--ease-expo) both;
+    animation-delay: calc(var(--d, 0) * 60ms);
+  }
+
+  @keyframes grow-y {
+    from {
+      transform: scaleY(0);
+    }
+  }
+
+  @keyframes grow-x {
+    from {
+      transform: scaleX(0);
+    }
+  }
+
+  @keyframes drop {
+    from {
+      opacity: 0;
+      transform: translateY(-0.75rem) scaleY(0.6);
+    }
+  }
+
+  @keyframes pop {
+    from {
+      opacity: 0;
+      transform: scale(0.35);
+    }
+  }
+
+  .cal-cell {
+    transition: outline-color 0.15s;
+    outline: 2px solid transparent;
+    outline-offset: 1px;
+  }
+
+  .cal-cell:hover,
+  .cal-cell.is-active {
+    outline-color: var(--ink);
+  }
+
+  /* The "Open Kapas3T" / "Open _CX" buttons: the label widens on hover, like the names above it. */
+  .world-cta {
+    font-variation-settings: "wdth" 112;
+    transition:
+      font-variation-settings 0.5s var(--ease-out),
+      background-color 0.3s var(--ease-out);
+  }
+
+  .world-cta:hover,
+  .world-cta:focus-visible {
+    font-variation-settings: "wdth" 125;
+  }
+
+  /* Work rows: the name widens under the pointer, the others step back. */
+  .work-name {
+    font-variation-settings: "wdth" 88;
+    transition: font-variation-settings 0.7s var(--ease-out);
+  }
+
+  .work-row:hover .work-name,
+  .work-row:focus-visible .work-name {
+    font-variation-settings: "wdth" 125;
+  }
+
+  .work-row {
+    transition: opacity 0.4s var(--ease-out);
+  }
+
+  @media (hover: hover) {
+    .work-list:hover .work-row:not(:hover) {
+      opacity: 0.32;
+    }
+  }
+
+  .fine-pointer-only {
+    display: none;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .fine-pointer-only {
+      display: block;
+    }
+  }
+
+  /* Underline that leaves to the right and comes back from the left. */
+  .sweep-link {
+    background-image: linear-gradient(currentColor, currentColor);
+    background-repeat: no-repeat;
+    background-size: 100% 0.06em;
+    background-position: 0 100%;
+    transition: background-size 0.5s var(--ease-out);
+  }
+
+  .sweep-link:hover,
+  .sweep-link:focus-visible {
+    background-size: 0% 0.06em;
+    background-position: 100% 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .intro-fade,
+  .hero-rise,
+  .hero-line,
+  [data-reveal] :is(.grow-x, .grow-y, .cal-col, .pop) {
+    animation: none;
+    opacity: 1;
+  }
+
+  .work-name,
+  .work-row,
+  .sweep-link,
+  .world-cta {
+    transition: none;
+  }
 }
