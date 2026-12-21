@@ -46,10 +46,17 @@ function failure(xhr: XMLHttpRequest): string {
   return "The upload failed. Try again.";
 }
 
-/** A thin line filled by a scaleX: transform only. */
-export function ProgressBar({ share, className = "" }: { share: number; className?: string }) {
+/** A thin line filled by a scaleX (transform only), read out as a progress bar. The percent shown beside it is for the eyes. */
+export function ProgressBar({ share, label, className = "" }: { share: number; label: string; className?: string }) {
   return (
-    <span aria-hidden className={`block h-[2px] overflow-hidden rounded-full bg-paper/12 ${className}`}>
+    <span
+      role="progressbar"
+      aria-label={label}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round(share * 100)}
+      className={`block h-[2px] overflow-hidden rounded-full bg-paper/12 ${className}`}
+    >
       <span className="admin-progress block h-full bg-signal-night" style={{ transform: `scaleX(${share})` }} />
     </span>
   );
@@ -147,7 +154,11 @@ export default function AdminUpload() {
               "Drop a sound here, or"
             )}
           </p>
-          {upload && <span className="text-dim-night tabular-nums">{percent}%</span>}
+          {upload && (
+            <span aria-hidden className="text-dim-night tabular-nums">
+              {percent}%
+            </span>
+          )}
           {/* One button for both states, so the keyboard focus stays on it when the upload starts. */}
           <button
             type="button"
@@ -171,7 +182,7 @@ export default function AdminUpload() {
         {/* The bar takes the hint's line, so the zone keeps its height. */}
         {upload ? (
           <div className="relative mt-1.5 flex h-[1.3125rem] items-center">
-            <ProgressBar share={upload.share} className="w-full" />
+            <ProgressBar share={upload.share} label={`Uploading ${upload.name}`} className="w-full" />
           </div>
         ) : (
           <p className="relative mt-1.5 text-[0.875rem] text-dim-night">

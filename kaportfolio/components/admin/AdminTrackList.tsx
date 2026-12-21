@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { unstable_rethrow, useRouter } from "next/navigation";
 import {
   useEffect,
   useId,
@@ -48,7 +48,7 @@ const PILL =
   "admin-pill rounded-full border-[1.5px] px-3.5 py-1 font-semibold whitespace-nowrap wdth-112 admin-press disabled:pointer-events-none disabled:opacity-35";
 // 16 px on phones: iOS zooms into a smaller field when it gets the focus.
 const FIELD =
-  "admin-field min-w-0 border border-paper/20 max-md:text-[1rem] bg-paper/[0.04] text-paper outline-none placeholder:text-dim-night/60 focus:border-signal-night focus:ring-1 focus:ring-signal-night";
+  "admin-field min-w-0 border border-paper/20 max-md:text-[1rem] bg-paper/[0.04] text-paper outline-none placeholder:text-dim-night focus:border-signal-night focus:ring-1 focus:ring-signal-night";
 
 const isWorking = (t: InternalTrack) => t.processing === "pending" || t.processing === "processing";
 
@@ -113,6 +113,15 @@ export default function AdminTrackList({ tracks }: { tracks: AdminTrack[] }) {
   );
 }
 
+/**
+ * Where the keyboard focus goes once a row is deleted: the next row's first button that works (else the previous
+ * row's), or the page's heading when it was the last track.
+ */
+function focusAfterRemoving(row: HTMLLIElement | null): HTMLElement | null {
+  const neighbour = row?.nextElementSibling ?? row?.previousElementSibling;
+  return neighbour?.querySelector<HTMLElement>("button:not(:disabled)") ?? document.getElementById("admin-title");
+}
+
 function Row({ item, queue, index }: { item: AdminTrack; queue: PublicTrack[]; index: number }) {
   const { info: t, playable } = item;
   const { track: current } = usePlayer();
@@ -122,6 +131,7 @@ function Row({ item, queue, index }: { item: AdminTrack; queue: PublicTrack[]; i
   const [mode, setMode] = useOptimistic(t.downloadMode);
   const [message, setMessage] = useState("");
   const [panel, setPanel] = useState<"edit" | "delete" | null>(null);
+  const rowRef = useRef<HTMLLIElement>(null);
   const editRef = useRef<HTMLButtonElement>(null);
   const deleteRef = useRef<HTMLButtonElement>(null);
   // The button a closing panel gives the focus back to, once it is rendered again.
@@ -153,7 +163,11 @@ function Row({ item, queue, index }: { item: AdminTrack; queue: PublicTrack[]; i
     startTransition(async () => {
       before?.();
       setMessage("");
-      const result = await action().catch(() => null);
+      // A session that ended makes the action redirect to the login: Next.js handles that rejection, not this row.
+      const result = await action().catch((e: unknown) => {
+        unstable_rethrow(e);
+        return null;
+      });
       if (!result) setMessage("The server didn't answer. Try again.");
       else if (!result.ok) setMessage(result.message);
       else then?.();
@@ -169,6 +183,7 @@ function Row({ item, queue, index }: { item: AdminTrack; queue: PublicTrack[]; i
 
   return (
     <li
+      ref={rowRef}
       aria-busy={pending || undefined}
       className="admin-row border-t border-paper/12 py-5 text-[0.9375rem] md:py-6"
       style={{ "--i": Math.min(index, 12) } as CSSProperties}
@@ -210,54 +225,57 @@ function Row({ item, queue, index }: { item: AdminTrack; queue: PublicTrack[]; i
         </p>
 
         <div className="col-span-full mt-4 md:col-start-2">
-          {panel === "delete" ? (
+          {panel === "delete" && (
             <DeleteConfirm
               title={t.title}
               pending={pending}
               onCancel={() => closePanel("delete")}
-              onConfirm={() => run(() => removeTrack(t.id))}
+              onConfirm={() => {
+                const after = focusAfterRemoving(rowRef.current);
+                run(() => removeTrack(t.id), { then: () => after?.focus() });
+              }}
             />
-          ) : (
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-3 text-[0.875rem] md:gap-x-5">
-              <button
-                type="button"
-                disabled={!playable && !published}
-                onClick={() =>
-                  run(() => (published ? unpublishTrack(t.id) : publishTrack(t.id)), {
-                    before: () => setStatus(published ? "draft" : "published"),
-                  })
-                }
-                className={`${PILL} ${published ? "border-paper/28 hover:border-paper" : "border-signal-night bg-signal-night text-night"}`}
-              >
-                {published ? "Unpublish" : "Publish"}
-              </button>
-
-              <ModeSelect
-                mode={mode}
-                onChange={(next) => run(() => setDownloadMode(t.id, next), { before: () => setMode(next) })}
-              />
-              {mode === "code" && (
-                <CodeField key={t.downloadCode ?? ""} code={t.downloadCode} onSave={(code) => run(() => setDownloadCode(t.id, code))} />
-              )}
-
-              <span className="flex flex-wrap items-center gap-x-4 gap-y-1 md:gap-x-5">
-                <button
-                  ref={editRef}
-                  type="button"
-                  aria-expanded={panel === "edit"}
-                  onClick={() => (panel === "edit" ? closePanel("edit") : openPanel("edit"))}
-                  className={`${LINK_BUTTON} ${panel === "edit" ? "text-paper" : ""}`}
-                >
-                  Edit infos
-                </button>
-                <CopyLink url={t.publicUrl} published={published} onFail={() => setMessage(`Couldn't copy. The link is ${t.publicUrl}`)} />
-                <ReplaceFile id={t.id} onFail={setMessage} />
-                <button ref={deleteRef} type="button" onClick={() => openPanel("delete")} className={LINK_BUTTON}>
-                  Delete
-                </button>
-              </span>
-            </div>
           )}
+          {/* Only hidden while deleting is confirmed: an upload of a new file, or a code being typed, carries on. */}
+          <div hidden={panel === "delete"} className="flex flex-wrap items-center gap-x-4 gap-y-3 text-[0.875rem] md:gap-x-5">
+            <button
+              type="button"
+              disabled={!playable && !published}
+              onClick={() =>
+                run(() => (published ? unpublishTrack(t.id) : publishTrack(t.id)), {
+                  before: () => setStatus(published ? "draft" : "published"),
+                })
+              }
+              className={`${PILL} ${published ? "border-paper/28 hover:border-paper" : "border-signal-night bg-signal-night text-night"}`}
+            >
+              {published ? "Unpublish" : "Publish"}
+            </button>
+
+            <ModeSelect
+              mode={mode}
+              onChange={(next) => run(() => setDownloadMode(t.id, next), { before: () => setMode(next) })}
+            />
+            {mode === "code" && (
+              <CodeField code={t.downloadCode} onSave={(code) => run(() => setDownloadCode(t.id, code))} />
+            )}
+
+            <span className="flex flex-wrap items-center gap-x-4 gap-y-1 md:gap-x-5">
+              <button
+                ref={editRef}
+                type="button"
+                aria-expanded={panel === "edit"}
+                onClick={() => (panel === "edit" ? closePanel("edit") : openPanel("edit"))}
+                className={`${LINK_BUTTON} ${panel === "edit" ? "text-paper" : ""}`}
+              >
+                Edit infos
+              </button>
+              <CopyLink url={t.publicUrl} published={published} onFail={() => setMessage(`Couldn't copy. The link is ${t.publicUrl}`)} />
+              <ReplaceFile id={t.id} onFail={setMessage} />
+              <button ref={deleteRef} type="button" onClick={() => openPanel("delete")} className={LINK_BUTTON}>
+                Delete
+              </button>
+            </span>
+          </div>
 
           {panel === "edit" && (
             <InfoForm
@@ -353,11 +371,21 @@ function ModeSelect({ mode, onChange }: { mode: DownloadMode; onChange(mode: Dow
 /** The 4-digit code of code mode. Save appears once it changes; Escape puts the saved code back. */
 function CodeField({ code, onSave }: { code: string | null; onSave(code: string): void }) {
   const id = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
   const [value, setValue] = useState(code ?? "");
+  // A new code from the server (saved, or made for code mode) replaces the field's text, without a remount that
+  // would drop the keyboard focus.
+  const [shown, setShown] = useState(code);
+  if (code !== shown) {
+    setShown(code);
+    setValue(code ?? "");
+  }
   const changed = value !== "" && value !== (code ?? "");
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (changed) onSave(value);
+    if (!changed) return;
+    inputRef.current?.focus(); // Save goes away once the code is saved: the focus waits in the field
+    onSave(value);
   };
   return (
     <form onSubmit={submit} className="inline-flex items-center gap-2">
@@ -365,6 +393,7 @@ function CodeField({ code, onSave }: { code: string | null; onSave(code: string)
         Code
       </label>
       <input
+        ref={inputRef}
         id={id}
         value={value}
         onChange={(e) => setValue(e.target.value.replace(/\D/g, ""))}
@@ -414,26 +443,29 @@ function CopyLink({ url, published, onFail }: { url: string; published: boolean;
         <button type="button" disabled aria-describedby={hintId} className={LINK_BUTTON}>
           Copy link
         </button>
-        <span id={hintId} className="text-[0.8125rem] text-dim-night/75">
+        <span id={hintId} className="text-[0.8125rem] text-dim-night">
           Publish first
         </span>
       </span>
     );
   }
   return (
-    <button type="button" onClick={copy} className={`${LINK_BUTTON} ${copied ? "text-signal-night hover:text-signal-night" : ""}`}>
-      <span className="admin-flip grid" data-flipped={copied || undefined}>
-        <span aria-hidden={copied} className="col-start-1 row-start-1">
-          Copy link
+    <>
+      <button type="button" onClick={copy} className={`${LINK_BUTTON} ${copied ? "text-signal-night hover:text-signal-night" : ""}`}>
+        <span className="admin-flip grid" data-flipped={copied || undefined}>
+          <span aria-hidden={copied} className="col-start-1 row-start-1">
+            Copy link
+          </span>
+          <span aria-hidden={!copied} className="col-start-1 row-start-1">
+            Copied
+          </span>
         </span>
-        <span aria-hidden={!copied} className="col-start-1 row-start-1">
-          Copied
-        </span>
-      </span>
+      </button>
+      {/* Beside the button, so its name stays "Copy link" or "Copied". */}
       <span aria-live="polite" className="sr-only">
         {copied ? "Link copied" : ""}
       </span>
-    </button>
+    </>
   );
 }
 
@@ -464,8 +496,8 @@ function ReplaceFile({ id, onFail }: { id: string; onFail(message: string): void
     <span className="inline-flex items-center gap-3">
       {share != null && (
         <span className="inline-flex items-center gap-2 text-dim-night tabular-nums">
-          <ProgressBar share={share} className="w-12" />
-          {Math.round(share * 100)}%
+          <ProgressBar share={share} label="Uploading the new file" className="w-12" />
+          <span aria-hidden>{Math.round(share * 100)}%</span>
         </span>
       )}
       <button type="button" onClick={() => (abort.current ? abort.current.abort() : input.current?.click())} className={LINK_BUTTON}>

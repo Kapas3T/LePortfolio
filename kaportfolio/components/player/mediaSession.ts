@@ -12,6 +12,7 @@ export type MediaHandlers = {
 
 const session = () => (typeof navigator !== "undefined" && "mediaSession" in navigator ? navigator.mediaSession : null);
 
+/** The track's preview image is the artwork; a draft (the admin listening) has none yet, so none is asked for. */
 export function setMediaMetadata(track: PublicTrack): void {
   const media = session();
   if (!media || typeof MediaMetadata === "undefined") return;
@@ -19,7 +20,7 @@ export function setMediaMetadata(track: PublicTrack): void {
     title: track.title,
     artist: "kapas",
     album: "_CX",
-    artwork: [{ src: `/cx/${track.slug}/opengraph-image`, sizes: "1200x630", type: "image/png" }],
+    artwork: track.publishedAt ? [{ src: `/cx/${track.slug}/opengraph-image`, sizes: "1200x630", type: "image/png" }] : [],
   });
 }
 
