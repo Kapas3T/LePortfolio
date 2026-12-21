@@ -22,19 +22,19 @@ const BARS = 24;
 const STEP_S = 5;
 /** Playing, but the time has not moved for this long: it is loading. */
 const WAITING_AFTER_MS = 450;
-/** Wide enough for the speeds' names; below, their rates. */
-const WIDE = "(min-width: 90rem)";
+/** Room for the speeds' names (the second row on tablets, the single row from 1024 px); below, their rates. */
+const NAMES = "(min-width: 40rem)";
 
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const order = (i: number) => ({ "--i": i }) as CSSProperties;
 
-const subscribeWide = (onChange: () => void) => {
-  const query = window.matchMedia(WIDE);
+const subscribeNames = (onChange: () => void) => {
+  const query = window.matchMedia(NAMES);
   query.addEventListener("change", onChange);
   return () => query.removeEventListener("change", onChange);
 };
-const getWide = () => window.matchMedia(WIDE).matches;
-const getServerWide = () => false;
+const getNames = () => window.matchMedia(NAMES).matches;
+const getServerNames = () => false;
 
 /** The bar along the bottom of every page. Nothing until the first play, then it rises and stays. */
 export default function PlayerBar() {
@@ -49,7 +49,7 @@ export default function PlayerBar() {
 */
 function Bar({ track }: { track: PublicTrack }) {
   const { queue, playing, duration, speed, toggle, seek, next, previous, getTime } = usePlayer();
-  const wide = useSyncExternalStore(subscribeWide, getWide, getServerWide);
+  const names = useSyncExternalStore(subscribeNames, getNames, getServerNames);
   const rate = rateOf(speed);
 
   const barRef = useRef<HTMLDivElement>(null);
@@ -213,15 +213,15 @@ function Bar({ track }: { track: PublicTrack }) {
       style={{ viewTransitionName: "player-bar" }}
       className="player-bar on-night fixed inset-x-0 bottom-0 z-40 overflow-x-clip border-t border-paper/10 bg-night pb-[env(safe-area-inset-bottom)] text-paper"
     >
-      <div className="flex flex-col gap-1.5 px-page pt-3 pb-2 lg:h-[4.25rem] lg:flex-row lg:items-center lg:gap-5 lg:py-0">
+      <div className="flex flex-col gap-1.5 px-page pt-3 pb-2 lg:h-[4.25rem] lg:flex-row lg:items-center lg:gap-4 lg:py-0 xl:gap-5">
         <div className="flex min-w-0 items-center gap-3 lg:contents">
           <MiniMeter heights={heights} litRef={litRef} litInnerRef={litInnerRef} />
 
-          <div className="player-rise min-w-0 flex-1 leading-tight lg:w-44 lg:flex-none" style={order(1)}>
+          <div className="player-rise min-w-0 flex-1 leading-tight lg:w-36 lg:flex-none xl:w-44" style={order(1)}>
             <p key={track.id} title={track.title} className="player-swap truncate text-[0.9375rem] font-semibold wdth-100">
               {track.title}
             </p>
-            {/* Phones show the time here; tablets the kind and the time; large screens the kind (the time sits by the slider). */}
+            {/* Phones show the time here; tablets the kind and the time; large screens the kind (the time sits under the slider). */}
             <p className="mt-0.5 truncate text-[0.8125rem] text-dim-night wdth-112">
               <span className="max-sm:hidden">{kind}</span>
               <span aria-hidden className="tabular-nums lg:hidden">
@@ -276,47 +276,48 @@ function Bar({ track }: { track: PublicTrack }) {
         </div>
 
         <div className="flex min-w-0 items-center gap-3 sm:gap-4 lg:contents">
-          {/* aria-valuenow and aria-valuetext follow playback from paint(). */}
-          <div
-            ref={seekRef}
-            role="slider"
-            tabIndex={0}
-            aria-label="Seek"
-            aria-valuemin={0}
-            aria-valuemax={Math.round(duration)}
-            aria-valuenow={0}
-            onPointerDown={onPointerDown}
-            onPointerMove={onPointerMove}
-            onPointerUp={(e) => endScrub(e, true)}
-            onPointerCancel={(e) => endScrub(e, false)}
-            onKeyDown={onKeyDown}
-            className="player-seek player-rise relative h-7 min-w-0 flex-1 cursor-pointer touch-none select-none"
-            style={order(3)}
-          >
-            <div className="seek-track absolute inset-x-0 top-1/2 h-[3px] -translate-y-1/2 overflow-hidden rounded-full bg-paper/15">
-              <div ref={ghostRef} className="seek-ghost absolute inset-0 bg-paper/25" />
-              <div ref={fillRef} className="seek-fill absolute inset-0 bg-signal-night" />
+          {/* From 1024 px the time sits under the end of the line, which leaves the row room for the speeds' names. */}
+          <div className="player-rise flex min-w-0 flex-1 flex-col" style={order(3)}>
+            {/* aria-valuenow and aria-valuetext follow playback from paint(). */}
+            <div
+              ref={seekRef}
+              role="slider"
+              tabIndex={0}
+              aria-label="Seek"
+              aria-valuemin={0}
+              aria-valuemax={Math.round(duration)}
+              aria-valuenow={0}
+              onPointerDown={onPointerDown}
+              onPointerMove={onPointerMove}
+              onPointerUp={(e) => endScrub(e, true)}
+              onPointerCancel={(e) => endScrub(e, false)}
+              onKeyDown={onKeyDown}
+              className="player-seek relative h-7 min-w-0 cursor-pointer touch-none select-none lg:h-6"
+            >
+              <div className="seek-track absolute inset-x-0 top-1/2 h-[3px] -translate-y-1/2 overflow-hidden rounded-full bg-paper/15">
+                <div ref={ghostRef} className="seek-ghost absolute inset-0 bg-paper/25" />
+                <div ref={fillRef} className="seek-fill absolute inset-0 bg-signal-night" />
+              </div>
+              <div ref={thumbRef} className="pointer-events-none absolute inset-x-0 top-1/2">
+                <span className="seek-dot absolute top-0 left-0 size-3 rounded-full bg-paper" />
+              </div>
+              <div ref={tipRef} aria-hidden className="seek-tip pointer-events-none absolute inset-x-0 bottom-full">
+                <span
+                  ref={tipTextRef}
+                  className="absolute bottom-0.5 left-0 -translate-x-1/2 rounded-sm bg-paper px-1.5 py-1 text-[0.75rem] leading-none font-medium text-night tabular-nums"
+                />
+              </div>
             </div>
-            <div ref={thumbRef} className="pointer-events-none absolute inset-x-0 top-1/2">
-              <span className="seek-dot absolute top-0 left-0 size-3 rounded-full bg-paper" />
-            </div>
-            <div ref={tipRef} aria-hidden className="seek-tip pointer-events-none absolute inset-x-0 bottom-full">
-              <span
-                ref={tipTextRef}
-                className="absolute bottom-0.5 left-0 -translate-x-1/2 rounded-sm bg-paper px-1.5 py-1 text-[0.75rem] leading-none font-medium text-night tabular-nums"
-              />
-            </div>
+
+            <span
+              ref={timeRef}
+              aria-hidden
+              className="-mt-1 hidden self-end text-[0.75rem] leading-none text-dim-night tabular-nums wdth-100 lg:block"
+            />
           </div>
 
-          <span
-            ref={timeRef}
-            aria-hidden
-            className="player-rise hidden shrink-0 text-[0.8125rem] text-dim-night tabular-nums wdth-100 lg:block"
-            style={order(4)}
-          />
-
-          <div className="player-rise shrink-0" style={order(5)}>
-            <SpeedSwitch compact={!wide} />
+          <div className="player-rise shrink-0" style={order(4)}>
+            <SpeedSwitch compact={!names} />
           </div>
         </div>
       </div>

@@ -60,6 +60,11 @@ body {
   padding-bottom: var(--player-h, 0);
 }
 
+/* And keyboard focus scrolled into view stops above the bar, not under it. */
+html {
+  scroll-padding-bottom: var(--player-h, 0);
+}
+
 ::selection {
   background: var(--signal);
   color: var(--paper);

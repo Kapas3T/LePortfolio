@@ -7,7 +7,7 @@ import { SPEEDS } from "./speed";
 /**
  * The four speeds as one radio group. The options share one width, so the pill under the
  * active one only has to slide (a transform) from one to the next.
- * compact shows the rates (0.7×) instead of the names, for narrow spaces.
+ * compact shows the rates (0.7×) where the names cannot fit; the name stays in aria-label and title.
  */
 export default function SpeedSwitch({ compact = false, className = "" }: { compact?: boolean; className?: string }) {
   const { speed, setSpeed } = usePlayer();
@@ -55,10 +55,11 @@ export default function SpeedSwitch({ compact = false, className = "" }: { compa
           role="radio"
           aria-checked={i === active}
           aria-label={s.label}
+          title={compact ? s.label : undefined}
           tabIndex={i === active ? 0 : -1}
           onClick={() => setSpeed(s.id)}
-          className={`relative rounded-full py-1 leading-tight font-medium whitespace-nowrap tabular-nums transition-colors duration-300 wdth-100 ${
-            compact ? "px-2 text-[0.75rem]" : "px-2.5 text-[0.8125rem]"
+          className={`relative rounded-full px-2 py-1 text-[0.75rem] leading-tight font-medium whitespace-nowrap tabular-nums transition-colors duration-300 ${
+            compact ? "wdth-100" : "wdth-88"
           } ${i === active ? "text-paper" : "text-dim-night hover:text-paper"}`}
         >
           {compact ? `${s.rate}×` : s.label}

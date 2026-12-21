@@ -12,7 +12,9 @@ import {
 } from "react";
 import type { PublicTrack } from "@/lib/cx/types";
 import { setMediaHandlers, setMediaMetadata } from "./mediaSession";
-import { attachSource } from "./source";
+import { countsAsPlay } from "./playCount";
+import { seekTarget } from "./seek";
+import { attachSource, refused } from "./source";
 import { SPEED_KEY, applyRate, loadSpeed, rateOf, type SpeedId } from "./speed";
 
 export type PlayerApi = {
@@ -88,12 +90,10 @@ function firstPlayInTab(id: string): boolean {
   return true;
 }
 
-const COUNT_AFTER_S = 30;
 /** previous() restarts the track past this point, and goes back one track before it. */
 const RESTART_AFTER_S = 3;
 
 const durationOf = (track: PublicTrack) => (track.durationMs ?? 0) / 1000;
-const isAbort = (error: unknown) => error instanceof DOMException && error.name === "AbortError";
 
 /** With focus in one of these, Space belongs to the control. */
 const OWNS_SPACE = "input, textarea, select, button, a[href], [contenteditable]:not([contenteditable='false'])";
@@ -137,7 +137,7 @@ export default function PlayerProvider({ children }: { children: ReactNode }) {
       el.play().catch((error) => {
         // An interrupted play() means a newer load or a pause took over; anything else
         // (the autoplay policy, an unplayable source) leaves the player paused.
-        if (isAbort(error)) return;
+        if (!refused(error)) return;
         st.wantPlay = false;
         setPlaying(false);
       });
@@ -197,11 +197,15 @@ export default function PlayerProvider({ children }: { children: ReactNode }) {
       return el && el.readyState >= HTMLMediaElement.HAVE_METADATA ? el.currentTime : st.position;
     };
 
+    // The track's length: the element's once known, else the one stored with the track.
+    const trackSeconds = (el: HTMLAudioElement, track: PublicTrack) =>
+      Number.isFinite(el.duration) && el.duration > 0 ? el.duration : durationOf(track);
+
     const seek = (seconds: number) => {
       const el = audioRef.current;
       if (!el || !st.track) return;
-      const end = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : durationOf(st.track);
-      const t = Math.max(0, end > 0 ? Math.min(seconds, end) : seconds);
+      const t = seekTarget(seconds, trackSeconds(el, st.track));
+      if (t === null) return;
       st.position = t;
       st.lastTick = t;
       el.currentTime = t;
@@ -226,7 +230,8 @@ export default function PlayerProvider({ children }: { children: ReactNode }) {
         return;
       }
       // A new track, or this one again after its source failed (back where it stopped).
-      load(next, startAt ?? (same ? st.position : 0));
+      const from = startAt == null ? null : seekTarget(startAt, durationOf(next));
+      load(next, from ?? (same ? st.position : 0));
     };
 
     const pause = () => {
@@ -261,8 +266,18 @@ export default function PlayerProvider({ children }: { children: ReactNode }) {
       if (el) applyRate(el, rateOf(id));
     };
 
-    const countPlay = () => {
-      if (!st.track || st.counted) return;
+    /** Posts the play once it counts: after 30 s of listening, or at the end of a short track. */
+    const countPlay = (ended: boolean) => {
+      const el = audioRef.current;
+      if (!el || !st.track) return;
+      const counts = countsAsPlay({
+        listened: st.listened,
+        counted: st.counted,
+        ended,
+        trackSeconds: trackSeconds(el, st.track),
+        rate: el.playbackRate || 1,
+      });
+      if (!counts) return;
       st.counted = true;
       if (!firstPlayInTab(st.track.id)) return;
       fetch(`/api/cx/${st.track.id}/play`, { method: "POST", keepalive: true }).catch(() => {});
@@ -300,14 +315,14 @@ export default function PlayerProvider({ children }: { children: ReactNode }) {
       // Track time played, at the current rate, is time listened; jumps are seeks.
       if (!el.paused && step > 0 && step <= 2) {
         st.listened += step / (el.playbackRate || 1);
-        if (st.listened >= COUNT_AFTER_S) actions.countPlay();
+        actions.countPlay(false);
       }
     };
     const onSeeked = () => {
       st.lastTick = el.currentTime;
     };
     const onEnded = () => {
-      actions.countPlay();
+      actions.countPlay(true);
       const i = st.queue.findIndex((t) => t.id === st.track?.id);
       if (i >= 0 && i < st.queue.length - 1) {
         actions.play(st.queue[i + 1], st.queue);

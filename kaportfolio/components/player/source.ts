@@ -45,11 +45,14 @@ function halt(audio: HTMLAudioElement) {
   else audio.pause();
 }
 
+/** A play() that was refused (the autoplay policy, an unplayable source), not merely interrupted by a newer load or a pause. */
+export const refused = (error: unknown) => !(error instanceof DOMException && error.name === "AbortError");
+
 function attachNative(audio: HTMLAudioElement, url: string, startAt: number): () => void {
   const intent = trackIntent(audio);
   let lastReload = -Infinity;
   let seekTo = startAt;
-  let retry = 0;
+  let retry: ReturnType<typeof setTimeout> | undefined;
 
   const onMetadata = () => {
     if (seekTo > 0) audio.currentTime = seekTo;
@@ -67,9 +70,10 @@ function attachNative(audio: HTMLAudioElement, url: string, startAt: number): ()
     const resume = intent.playing;
     // After the error's own task, which goes on to reject pending play() calls,
     // a play() made from this handler included.
-    retry = window.setTimeout(() => {
+    retry = setTimeout(() => {
       audio.src = url;
-      if (resume) audio.play().catch(() => {});
+      // Refused, the reload has failed: the element is left paused without a word, so say it.
+      if (resume) audio.play().catch((error) => refused(error) && halt(audio));
     }, 0);
   };
 
@@ -78,7 +82,7 @@ function attachNative(audio: HTMLAudioElement, url: string, startAt: number): ()
   audio.src = url;
 
   return () => {
-    window.clearTimeout(retry);
+    clearTimeout(retry);
     intent.stop();
     audio.removeEventListener("loadedmetadata", onMetadata);
     audio.removeEventListener("error", onError);
@@ -94,7 +98,7 @@ async function attachHls(audio: HTMLAudioElement, url: string, startAt: number):
   const intent = trackIntent(audio);
   let hls: InstanceType<typeof Hls> | null = null;
   let lastReload = -Infinity;
-  let next = 0;
+  let next: ReturnType<typeof setTimeout> | undefined;
 
   // Destroying empties the element: the next play() starts again from a fresh playlist.
   // It goes first: emptying the element drops a pause event still queued.
@@ -118,7 +122,7 @@ async function attachHls(audio: HTMLAudioElement, url: string, startAt: number):
       if (!stale && !data.fatal) return; // hls.js retries the rest itself
       failed = true;
       // Outside hls.js's own event dispatch, which should not see its instance destroyed.
-      next = window.setTimeout(() => {
+      next = setTimeout(() => {
         if (stale && Date.now() - lastReload >= RELOAD_EVERY_MS) {
           lastReload = Date.now();
           start(audio.currentTime, intent.playing);
@@ -129,12 +133,16 @@ async function attachHls(audio: HTMLAudioElement, url: string, startAt: number):
     });
     instance.loadSource(url);
     instance.attachMedia(audio);
-    if (resume) audio.play().catch(() => {});
+    if (resume) {
+      audio.play().catch((error) => {
+        if (refused(error) && instance === hls) stop();
+      });
+    }
   };
 
   start(startAt, false);
   return () => {
-    window.clearTimeout(next);
+    clearTimeout(next);
     intent.stop();
     hls?.destroy();
     hls = null;
