@@ -56,6 +56,8 @@ html {
 body {
   font-size: 1.0625rem;
   line-height: 1.55;
+  /* Room for the player bar once it is up (PlayerBar sets --player-h), so the footer stays reachable. */
+  padding-bottom: var(--player-h, 0);
 }
 
 ::selection {
@@ -391,6 +393,206 @@ body {
     background-size: 0% 0.06em;
     background-position: 100% 100%;
   }
+
+  /*
+    The player bar (components/player/PlayerBar.tsx). It rises from the bottom edge at the
+    first play and stays; its parts follow, one after another. Transform and opacity only.
+  */
+  .player-bar {
+    animation: player-in 0.8s var(--ease-expo) both;
+  }
+
+  .player-rise {
+    animation: player-rise 0.7s var(--ease-expo) both;
+    animation-delay: calc(0.12s + var(--i, 0) * 50ms);
+  }
+
+  /* A new title slides in under the old one's place. */
+  .player-swap {
+    animation: player-swap 0.5s var(--ease-expo) both;
+  }
+
+  @keyframes player-in {
+    from {
+      transform: translateY(100%);
+    }
+  }
+
+  @keyframes player-rise {
+    from {
+      opacity: 0;
+      transform: translateY(0.75rem);
+    }
+  }
+
+  @keyframes player-swap {
+    from {
+      opacity: 0;
+      transform: translateY(0.45em);
+    }
+  }
+
+  /*
+    The mini meter: each bar is scaled to the waveform (reshaping when the track changes), and
+    inside it bounces like a level meter while the sound plays: quick attack, slower fall.
+    The lit copy is revealed by translation (paint() in PlayerBar).
+  */
+  .mini-bar {
+    flex: 1;
+    height: 100%;
+    transform-origin: 50% 100%;
+    transition: transform 0.6s var(--ease-expo);
+  }
+
+  .mini-bar > span {
+    display: block;
+    height: 100%;
+    border-radius: 1px;
+    background: currentColor;
+    transform-origin: 50% 100%;
+    animation: mini-bounce calc(0.8s + var(--k) * 0.12s) var(--ease-out) infinite;
+    animation-delay: calc(var(--i) * -0.37s);
+    animation-play-state: paused;
+  }
+
+  .player-bar[data-playing]:not([data-waiting]) .mini-bar > span {
+    animation-play-state: running;
+  }
+
+  @keyframes mini-bounce {
+    0%,
+    100% {
+      transform: scaleY(0.62);
+    }
+    14% {
+      transform: scaleY(1);
+    }
+    55% {
+      transform: scaleY(0.78);
+    }
+  }
+
+  .mini-lit {
+    transform: translateX(-100%);
+  }
+
+  .mini-lit > div {
+    transform: translateX(100%);
+  }
+
+  /* Play and pause: the icons swap with a scale and a fade; a press sinks the button a little. */
+  .player-play {
+    transition: transform 0.4s var(--ease-expo);
+  }
+
+  .player-play:active {
+    transform: scale(0.9);
+  }
+
+  .player-icon {
+    transition:
+      opacity 0.2s var(--ease-out),
+      transform 0.45s var(--ease-expo);
+  }
+
+  .player-icon-pause,
+  .player-play[data-playing] .player-icon-play {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+
+  .player-play[data-playing] .player-icon-pause {
+    opacity: 1;
+    transform: none;
+  }
+
+  /* Playing but no sound yet (loading): an arc turns around the button. */
+  .player-ring {
+    opacity: 0;
+    transition: opacity 0.3s var(--ease-out);
+  }
+
+  .player-bar[data-waiting] .player-ring {
+    opacity: 1;
+    animation: player-spin 0.9s linear infinite;
+  }
+
+  @keyframes player-spin {
+    to {
+      transform: rotate(1turn);
+    }
+  }
+
+  /* Previous and next lean the way they go when pressed. */
+  .player-skip {
+    transition:
+      color 0.2s var(--ease-out),
+      transform 0.35s var(--ease-expo);
+  }
+
+  .player-skip:active {
+    transform: translateX(var(--nudge, 0));
+  }
+
+  /* The progress line thickens under the pointer; a dot and the time there appear. */
+  .seek-track {
+    transition: transform 0.3s var(--ease-expo);
+  }
+
+  .player-seek:hover .seek-track,
+  .player-seek[data-scrubbing] .seek-track {
+    transform: scaleY(1.67);
+  }
+
+  .seek-fill,
+  .seek-ghost {
+    transform: scaleX(0);
+    transform-origin: 0 50%;
+  }
+
+  .seek-ghost,
+  .seek-tip {
+    opacity: 0;
+    transition: opacity 0.2s var(--ease-out);
+  }
+
+  @media (hover: hover) {
+    .player-seek:hover .seek-ghost,
+    .player-seek:hover .seek-tip {
+      opacity: 1;
+    }
+  }
+
+  .player-seek[data-scrubbing] .seek-tip {
+    opacity: 1;
+  }
+
+  .player-seek[data-scrubbing] .seek-ghost {
+    opacity: 0;
+  }
+
+  .seek-dot {
+    transform: translate(-50%, -50%) scale(0);
+    transition: transform 0.3s var(--ease-expo);
+  }
+
+  .player-seek:hover .seek-dot,
+  .player-seek:focus-visible .seek-dot,
+  .player-seek[data-scrubbing] .seek-dot {
+    transform: translate(-50%, -50%) scale(1);
+  }
+
+  /* Touch screens have no hover: the dot stays, as the handle to drag. */
+  @media (hover: none) {
+    .seek-dot {
+      transform: translate(-50%, -50%) scale(1);
+    }
+  }
+
+  /* The speed switch's pill slides to the chosen speed and settles with a slight overshoot. */
+  .speed-pill {
+    transition: transform 0.45s cubic-bezier(0.34, 1.3, 0.64, 1);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -400,9 +602,28 @@ body {
   .meter-idle,
   .site-menu,
   .site-menu .site-menu-item,
-  [data-reveal] :is(.grow-x, .grow-y, .cal-col, .pop) {
+  [data-reveal] :is(.grow-x, .grow-y, .cal-col, .pop),
+  .player-bar,
+  .player-rise,
+  .player-swap {
     animation: none;
     opacity: 1;
+  }
+
+  /* The bars hold the waveform's shape; loading shows a still arc. */
+  .mini-bar > span,
+  .player-bar[data-waiting] .player-ring {
+    animation: none;
+  }
+
+  .mini-bar,
+  .player-play,
+  .player-icon,
+  .player-skip,
+  .seek-track,
+  .seek-dot,
+  .speed-pill {
+    transition: none;
   }
 
   ::view-transition-group(*),
@@ -423,8 +644,8 @@ body {
 /*
   Page transitions (components/PageTransition.tsx wraps each page).
   Going deeper, to /code, slides the content left; coming back slides it right.
-  The old page leaves fast, the new one arrives more gently. The header stays put.
-  Opacity and transform only.
+  The old page leaves fast, the new one arrives more gently. The header and the player bar
+  stay put. Opacity and transform only.
 */
 ::view-transition {
   pointer-events: none;
@@ -460,16 +681,19 @@ body {
     560ms var(--ease-expo) both vt-slide;
 }
 
-::view-transition-group(site-header) {
+::view-transition-group(site-header),
+::view-transition-group(player-bar) {
   animation: none;
   z-index: 100;
 }
 
-::view-transition-old(site-header) {
+::view-transition-old(site-header),
+::view-transition-old(player-bar) {
   display: none;
 }
 
-::view-transition-new(site-header) {
+::view-transition-new(site-header),
+::view-transition-new(player-bar) {
   animation: none;
 }
 

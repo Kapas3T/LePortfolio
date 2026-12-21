@@ -56,8 +56,9 @@ export function titleFromFilename(name: string): string {
   return base ? base[0].toUpperCase() + base.slice(1) : "Untitled";
 }
 
+/** "3:42". Anything that is not a finite number (an audio duration before its metadata loads) shows 0:00. */
 export function formatDuration(seconds: number): string {
-  const total = Math.max(0, Math.floor(seconds));
+  const total = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0;
   const s = total % 60;
   return `${Math.floor(total / 60)}:${String(s).padStart(2, "0")}`;
 }

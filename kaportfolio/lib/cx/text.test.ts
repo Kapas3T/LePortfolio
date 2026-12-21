@@ -41,3 +41,5 @@ test.each([["late_night_v3.wav", "Late night v3"], ["BOUNCE-final  mix.mp3", "BO
   "titleFromFilename(%j)", (i, o) => expect(titleFromFilename(i)).toBe(o));
 
 test.each([[0, "0:00"], [222, "3:42"], [261.2, "4:21"], [3725, "62:05"]])("formatDuration(%j)", (i, o) => expect(formatDuration(i)).toBe(o));
+// An audio element's duration is NaN until its metadata loads.
+test.each([[NaN], [Infinity], [-Infinity]])("formatDuration(%s) shows 0:00", (i) => expect(formatDuration(i)).toBe("0:00"));

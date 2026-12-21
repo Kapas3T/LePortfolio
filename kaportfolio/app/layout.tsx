@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Archivo } from "next/font/google";
 import Nav from "@/components/Nav";
+import PlayerBar from "@/components/player/PlayerBar";
+import PlayerProvider from "@/components/player/PlayerProvider";
 import SmoothScroll from "@/components/SmoothScroll";
 import "./globals.css";
 
@@ -28,7 +30,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body>
         <SmoothScroll />
         <Nav />
-        {children}
+        {/* The player lives here, above the pages, so the sound carries on from one to the next. */}
+        <PlayerProvider>
+          {children}
+          <PlayerBar />
+        </PlayerProvider>
       </body>
     </html>
   );
