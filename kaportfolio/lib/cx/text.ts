@@ -10,6 +10,7 @@ export function slugify(title: string): string {
   return slug || "untitled";
 }
 
+// bot/src/parse.ts mirrors normalizeKey and titleFromFilename: keep them in sync.
 export function normalizeKey(input: string): string | null {
   const s = input.replace(/♯/g, "#").replace(/♭/g, "b").trim();
   const m = /^([A-Ga-g])([#b]?)\s*(m|min|minor|maj|major)?$/i.exec(s);

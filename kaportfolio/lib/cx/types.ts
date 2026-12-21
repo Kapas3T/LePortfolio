@@ -1,3 +1,5 @@
+// The Discord bot keeps copies of InternalTrack and TrackPatch in bot/src/types.ts: keep them in sync.
+
 export type DownloadMode = "stream_only" | "code" | "open";
 export type TrackStatus = "draft" | "published";
 export type ProcessingState = "pending" | "processing" | "ready" | "failed";
