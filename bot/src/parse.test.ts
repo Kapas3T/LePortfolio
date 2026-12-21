@@ -16,6 +16,11 @@ test.each([
   ["\n\nFirst real line 90 Bb", { title: "First real line", bpm: 90, key: "Bb" }],
   ["Fast 301", { title: "Fast 301", bpm: null, key: null }],
   ["140 Fm", { title: null, bpm: 140, key: "Fm" }],
+  ["Late night prod · 140 · Fm", { title: "Late night prod", bpm: 140, key: "Fm" }],
+  ["Late night prod, 140, Fm", { title: "Late night prod", bpm: 140, key: "Fm" }],
+  ["Song 140 128", { title: "Song 140", bpm: 128, key: null }],
+  ["Slow 40", { title: "Slow", bpm: 40, key: null }],
+  ["Fast 300bpm", { title: "Fast", bpm: 300, key: null }],
 ])("parseCaption(%j)", (text, out) => expect(parseCaption(text)).toEqual(out));
 
 // Same table as kaportfolio/lib/cx/text.test.ts.

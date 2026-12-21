@@ -43,7 +43,7 @@ function asBpm(token: string): number | null {
  */
 export function parseCaption(text: string): Caption {
   const line = text.split("\n").find((l) => l.trim()) ?? "";
-  const tokens = line.trim().split(/\s+/).filter(Boolean);
+  const tokens = line.replace(/([|·,])/g, " $1 ").split(/\s+/).filter(Boolean);
 
   let end = tokens.length;
   let bpm: number | null = null;
