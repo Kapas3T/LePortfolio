@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useSyncExternalStore, type CSSProperties } from "react";
+import { useEffect, useRef, type CSSProperties } from "react";
 import { usePlayer } from "@/components/player/PlayerProvider";
 import SpeedSwitch from "@/components/player/SpeedSwitch";
 import { listeningSeconds, rateOf } from "@/components/player/speed";
@@ -13,16 +13,6 @@ import TrackList from "./TrackList";
 
 /** Playing, but the time has not moved for this long: it is loading. */
 const WAITING_AFTER_MS = 450;
-/** Phones wide enough for the speeds' names in the full-width switch; below, their rates. */
-const NAMES = "(min-width: 24rem)";
-
-const subscribeNames = (onChange: () => void) => {
-  const query = window.matchMedia(NAMES);
-  query.addEventListener("change", onChange);
-  return () => query.removeEventListener("change", onChange);
-};
-const getNames = () => window.matchMedia(NAMES).matches;
-const getServerNames = () => true;
 
 // Fixed time zone, so the server and the browser print the same day.
 const DATE = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Europe/Zurich" });
@@ -40,7 +30,6 @@ export default function CxConsole({ tracks, initialId }: { tracks: PublicTrack[]
 
 function Console({ tracks, initialId }: { tracks: PublicTrack[]; initialId: string | null }) {
   const { track: playerTrack, playing, duration: elementDuration, speed, play, toggle, getTime } = usePlayer();
-  const names = useSyncExternalStore(subscribeNames, getNames, getServerNames);
   const current = playerTrack ? tracks.find((t) => t.id === playerTrack.id) : undefined;
   const shown = current ?? tracks.find((t) => t.id === initialId) ?? tracks[0];
   const active = current !== undefined;
@@ -172,7 +161,12 @@ function Console({ tracks, initialId }: { tracks: PublicTrack[]; initialId: stri
           <DownloadButton key={shown.id} track={shown} />
         </div>
       </div>
-      <SpeedSwitch compact={!names} className="cx-rise mt-5 w-full [--rise:3] md:hidden" />
+      {/* Phones: the full-width switch, with the speeds' names from 384 px and their rates below. Both are in the
+          HTML and CSS shows one, so the server's choice is right for any width. */}
+      <div className="cx-rise mt-5 [--rise:3] md:hidden">
+        <SpeedSwitch className="w-full max-[24rem]:hidden" />
+        <SpeedSwitch compact className="w-full min-[24rem]:hidden" />
+      </div>
 
       <div className="mt-16 md:mt-24">
         <TrackList tracks={tracks} />

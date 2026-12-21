@@ -1,22 +1,15 @@
 "use client";
 
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useSyncExternalStore,
-  type CSSProperties,
-  type KeyboardEvent,
-  type RefObject,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, type CSSProperties, type KeyboardEvent, type RefObject } from "react";
 import { usePlayer } from "@/components/player/PlayerProvider";
 import { listeningSeconds, rateOf } from "@/components/player/speed";
 import { formatDuration } from "@/lib/cx/text";
 import type { PublicTrack } from "@/lib/cx/types";
 import { barHeights, litOffset, timeAtX } from "./meter-math";
 
+/** 64 bars from here, 32 below (globals.css hides every other bar and picks its 32-bar height). */
 const WIDE = "(min-width: 48rem)";
+const REDUCE = "(prefers-reduced-motion: reduce)";
 const STEP_S = 5;
 /**
  * How much a bar right under the pointer grows, added to its height (1 = a full bar). Bars stop at 86% of the
@@ -25,16 +18,10 @@ const STEP_S = 5;
 const LIFT = 0.16;
 /** The width of the bump under the pointer, in bars. */
 const SPREAD = 2.6;
+/** About half the time label's width: near the meter's ends it stops there instead of being cut by the edge. */
+const TIP_HALF = 24;
 
 const clamp = (v: number, min: number, max: number) => (v < min ? min : v > max ? max : v);
-
-const subscribeWide = (onChange: () => void) => {
-  const query = window.matchMedia(WIDE);
-  query.addEventListener("change", onChange);
-  return () => query.removeEventListener("change", onChange);
-};
-const getWide = () => window.matchMedia(WIDE).matches;
-const getServerWide = () => true;
 
 /**
  * The track's waveform as a big level meter: 64 bars (32 on phones), dim, with a lit copy on top that a translation
@@ -45,9 +32,9 @@ const getServerWide = () => true;
  */
 export default function Meter({ track, active, queue }: { track: PublicTrack; active: boolean; queue: PublicTrack[] }) {
   const { playing, duration: elementDuration, speed, play, seek, getTime } = usePlayer();
-  const wide = useSyncExternalStore(subscribeWide, getWide, getServerWide);
-  const count = wide ? 64 : 32;
-  const heights = useMemo(() => barHeights(track.peaks, count), [track.peaks, count]);
+  // Both shapes are in the HTML, so the server renders the right meter for any width and hydration changes nothing.
+  const wide = useMemo(() => barHeights(track.peaks, 64), [track.peaks]);
+  const narrow = useMemo(() => barHeights(track.peaks, 32), [track.peaks]);
   const rate = rateOf(speed);
   // The element knows the real length once this track is loaded; until then, the stored one.
   const duration = active && elementDuration > 0 ? elementDuration : (track.durationMs ?? 0) / 1000;
@@ -60,10 +47,10 @@ export default function Meter({ track, active, queue }: { track: PublicTrack; ac
   const hoverRef = useRef<HTMLDivElement>(null);
   const tipRef = useRef<HTMLSpanElement>(null);
   // What paint() and the pointer handlers read. scrub is the time under a pressed pointer, until it lets go.
-  const live = useRef({ track, queue, active, duration, rate, heights, scrub: null as number | null, shown: "" });
+  const live = useRef({ track, queue, active, duration, rate, wide, narrow, scrub: null as number | null, shown: "" });
 
   useEffect(() => {
-    Object.assign(live.current, { track, queue, active, duration, rate, heights });
+    Object.assign(live.current, { track, queue, active, duration, rate, wide, narrow });
   });
 
   const paint = useCallback(() => {
@@ -110,12 +97,15 @@ export default function Meter({ track, active, queue }: { track: PublicTrack; ac
     const dim = dimRef.current;
     const lit = litInnerRef.current;
     if (!root || !dim || !lit) return;
-    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const wideQuery = window.matchMedia(WIDE);
+    const reduceQuery = window.matchMedia(REDUCE);
     const lifts = [dim, lit].map((layer) => Array.from(layer.querySelectorAll<HTMLElement>(".cx-lift")));
-    const n = count;
-    const v = new Float32Array(n);
-    const vel = new Float32Array(n);
-    const shown = new Float32Array(n);
+    // The springs work on the visible bars: all 64, or every other one below 48rem.
+    let n = wideQuery.matches ? 64 : 32;
+    let still = reduceQuery.matches;
+    const v = new Float32Array(64);
+    const vel = new Float32Array(64);
+    const shown = new Float32Array(64);
     const kicks: { i: number; at: number; amount: number }[] = [];
     let pointerX = 0;
     // The meter's width, taken from the pointer events' measurement so the frame loop never forces a layout.
@@ -126,10 +116,32 @@ export default function Meter({ track, active, queue }: { track: PublicTrack; ac
 
     // The spring's value is added to the bar's height; the lift element scales the bar by the matching factor.
     const write = (i: number) => {
-      const h = live.current.heights[i] ?? 1;
+      const h = (n === 64 ? live.current.wide[i] : live.current.narrow[i]) ?? 1;
+      const at = n === 64 ? i : i * 2;
       const transform = `scaleY(${Math.max(0, 1 + v[i] / h).toFixed(4)})`;
-      for (const layer of lifts) if (layer[i]) layer[i].style.transform = transform;
+      for (const layer of lifts) if (layer[at]) layer[at].style.transform = transform;
       shown[i] = v[i];
+    };
+
+    // Everything back at rest, for a change of bar count or of the motion preference.
+    const settle = () => {
+      cancelAnimationFrame(raf);
+      running = false;
+      kicks.length = 0;
+      v.fill(0);
+      vel.fill(0);
+      shown.fill(0);
+      for (const layer of lifts) for (const el of layer) el.style.transform = "";
+    };
+    const onWide = () => {
+      settle();
+      n = wideQuery.matches ? 64 : 32;
+    };
+    const onReduce = () => {
+      still = reduceQuery.matches;
+      // Motion back on with the pointer already resting on the meter: lift under it without waiting for a move.
+      if (still) settle();
+      else wake();
     };
 
     const step = (now: number) => {
@@ -168,6 +180,7 @@ export default function Meter({ track, active, queue }: { track: PublicTrack; ac
 
     // A tap is a drum hit: the bars jump in a ripple that starts where it landed.
     const hit = (x: number) => {
+      if (still) return;
       const now = performance.now();
       const unit = width / n;
       for (let i = 0; i < n; i++) {
@@ -185,7 +198,11 @@ export default function Meter({ track, active, queue }: { track: PublicTrack; ac
 
     const showTip = (x: number) => {
       if (hoverRef.current) hoverRef.current.style.transform = `translateX(${x}px)`;
-      if (tipRef.current) tipRef.current.textContent = formatDuration(listeningSeconds(timeOf(x), live.current.rate));
+      const tip = tipRef.current;
+      if (tip) {
+        tip.textContent = formatDuration(listeningSeconds(timeOf(x), live.current.rate));
+        tip.style.transform = `translateX(${clamp(x, TIP_HALF, width - TIP_HALF) - x}px)`;
+      }
       root.dataset.hover = "";
     };
     const hideTip = () => delete root.dataset.hover;
@@ -248,16 +265,19 @@ export default function Meter({ track, active, queue }: { track: PublicTrack; ac
     root.addEventListener("pointerdown", onDown);
     root.addEventListener("pointerup", onUp);
     root.addEventListener("pointercancel", onCancel);
+    wideQuery.addEventListener("change", onWide);
+    reduceQuery.addEventListener("change", onReduce);
     return () => {
-      cancelAnimationFrame(raf);
+      settle();
       root.removeEventListener("pointermove", onMove);
       root.removeEventListener("pointerleave", onLeave);
       root.removeEventListener("pointerdown", onDown);
       root.removeEventListener("pointerup", onUp);
       root.removeEventListener("pointercancel", onCancel);
-      for (const layer of lifts) for (const el of layer) el.style.transform = "";
+      wideQuery.removeEventListener("change", onWide);
+      reduceQuery.removeEventListener("change", onReduce);
     };
-  }, [count, paint, play, seek]);
+  }, [paint, play, seek]);
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const { active: isActive, duration: d } = live.current;
@@ -291,11 +311,13 @@ export default function Meter({ track, active, queue }: { track: PublicTrack; ac
       aria-valuenow={0}
       aria-valuetext={`0:00 of ${formatDuration(listeningSeconds(duration, rate))}`}
       onKeyDown={onKeyDown}
-      className="cx-meter relative h-[clamp(7.5rem,34vw,10rem)] cursor-pointer touch-pan-y select-none md:h-[clamp(12rem,24vw,22rem)]"
+      // overflow-x: clip keeps the playhead and the hover wrappers, slid across by their own width, from widening the
+      // page (and repainting it every frame); the time label above the bars still shows (y stays visible).
+      className="cx-meter relative h-[clamp(7.5rem,34vw,10rem)] cursor-pointer touch-pan-y overflow-x-clip select-none md:h-[clamp(12rem,24vw,22rem)]"
     >
-      <Bars layerRef={dimRef} heights={heights} className="text-paper/20" />
+      <Bars layerRef={dimRef} wide={wide} narrow={narrow} className="text-paper/20" />
       <div ref={litRef} className="cx-lit absolute inset-0 overflow-hidden">
-        <Bars layerRef={litInnerRef} heights={heights} className="cx-lit-inner text-signal-night" />
+        <Bars layerRef={litInnerRef} wide={wide} narrow={narrow} className="cx-lit-inner text-signal-night" />
       </div>
 
       {/* The playhead, slid along by paint(). */}
@@ -316,15 +338,15 @@ export default function Meter({ track, active, queue }: { track: PublicTrack; ac
 }
 
 /**
- * One layer of bars. Each bar is three spans: the waveform's height (a scaleY that eases to the next track's shape),
- * the hover lift (written by the springs), and the coloured block that grows in on the first paint.
+ * One layer of 64 bars. Each bar is three spans: the waveform's height (a scaleY from --h, or --h2 below 48rem where
+ * only every other bar shows, that eases to the next track's shape), the hover lift (written by the springs), and the
+ * coloured block that grows in on the first paint.
  */
-function Bars({ layerRef, heights, className }: { layerRef: RefObject<HTMLDivElement | null>; heights: number[]; className: string }) {
-  const last = Math.max(1, heights.length - 1);
+function Bars({ layerRef, wide, narrow, className }: { layerRef: RefObject<HTMLDivElement | null>; wide: number[]; narrow: number[]; className: string }) {
   return (
     <div ref={layerRef} aria-hidden className={`absolute inset-0 flex items-end gap-[3px] md:gap-1.5 ${className}`}>
-      {heights.map((h, i) => (
-        <span key={i} className="cx-bar" style={{ transform: `scaleY(${h})`, "--d": i / last } as CSSProperties}>
+      {wide.map((h, i) => (
+        <span key={i} className="cx-bar" style={{ "--h": h, "--h2": narrow[i >> 1], "--d": i / 63 } as CSSProperties}>
           <span className="cx-lift">
             <span className="cx-bar-in" />
           </span>

@@ -44,6 +44,9 @@ export default function CodeDialog({ ref, trackId, title }: { ref: Ref<CodeDialo
   const closeRef = useRef<HTMLButtonElement>(null);
   const inputs = useRef<(HTMLInputElement | null)[]>([]);
   const timers = useRef<number[]>([]);
+  // The code check in flight. Opening or closing the dialog aborts it, so a late answer can't download or reach a
+  // reopened dialog.
+  const check = useRef<AbortController | null>(null);
   const [digits, setDigits] = useState<string[]>(EMPTY);
   const [state, setState] = useState<State>("idle");
   const [message, setMessage] = useState("");
@@ -60,6 +63,10 @@ export default function CodeDialog({ ref, trackId, title }: { ref: Ref<CodeDialo
     timers.current.forEach((id) => window.clearTimeout(id));
     timers.current.length = 0;
   };
+  const abandonCheck = () => {
+    check.current?.abort();
+    check.current = null;
+  };
   // Synchronous, so fast typing (or a paste) never lands in the box it just left.
   const focusDigit = (i: number) => inputs.current[clampIndex(i)]?.focus();
 
@@ -68,6 +75,7 @@ export default function CodeDialog({ ref, trackId, title }: { ref: Ref<CodeDialo
       const dialog = dialogRef.current;
       if (!dialog || dialog.open) return;
       clearTimers();
+      abandonCheck();
       delete dialog.dataset.state;
       const left = msUntil(lockedUntil);
       const stillLocked = left > 0;
@@ -92,14 +100,16 @@ export default function CodeDialog({ ref, trackId, title }: { ref: Ref<CodeDialo
     const pending = timers.current;
     return () => {
       pending.forEach((id) => window.clearTimeout(id));
+      check.current?.abort();
       if (dialog?.open) getLenis()?.start();
     };
   }, []);
 
-  // Plays the exit, then closes; the close event does the rest.
+  // Plays the exit, then closes; the close event does the rest. A check still in flight is dropped at once.
   const close = () => {
     const dialog = dialogRef.current;
     if (!dialog?.open || dialog.dataset.state === "closing") return;
+    abandonCheck();
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       dialog.close();
       return;
@@ -118,6 +128,9 @@ export default function CodeDialog({ ref, trackId, title }: { ref: Ref<CodeDialo
 
   const submit = async (code: string) => {
     setState("checking");
+    abandonCheck();
+    const controller = new AbortController();
+    check.current = controller;
     let response: Response;
     let body: { url?: string; remaining?: number; retryAfterMs?: number };
     try {
@@ -125,12 +138,16 @@ export default function CodeDialog({ ref, trackId, title }: { ref: Ref<CodeDialo
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ code }),
+        signal: controller.signal,
       });
       body = await response.json().catch(() => ({}));
     } catch {
-      reset("idle", "No connection. Try again.");
+      if (!controller.signal.aborted) reset("idle", "No connection. Try again.");
       return;
     }
+    // Closed (or reopened) while the code was being checked: the answer is for a dialog that is gone.
+    if (controller.signal.aborted) return;
+    check.current = null;
 
     if (response.ok && body.url) {
       setState("done");
@@ -162,12 +179,18 @@ export default function CodeDialog({ ref, trackId, title }: { ref: Ref<CodeDialo
     else focusDigit(at);
   };
 
-  const onChange = (i: number, value: string) => {
-    const typed = value.replace(/\D/g, "");
-    if (typed) return fill(i, typed);
-    const next = [...digits];
-    next[i] = "";
-    setDigits(next);
+  // A key typed into a box replaces what it held (the box doesn't stretch to two digits, and nothing spills into the
+  // next one); a non-digit changes nothing and keeps the focus. Anything else that writes the whole value at once
+  // (a phone's one-time-code autofill) is spread from this box on. Pastes go through onPaste.
+  const onChange = (i: number, input: InputEvent, value: string) => {
+    if (input.inputType?.startsWith("delete")) {
+      const next = [...digits];
+      next[i] = "";
+      setDigits(next);
+      return;
+    }
+    const typed = (input.inputType === "insertText" && input.data != null ? input.data : value).replace(/\D/g, "");
+    if (typed) fill(i, typed);
   };
 
   const onKeyDown = (i: number, e: KeyboardEvent<HTMLInputElement>) => {
@@ -202,6 +225,7 @@ export default function CodeDialog({ ref, trackId, title }: { ref: Ref<CodeDialo
       }}
       onClose={(e) => {
         clearTimers();
+        abandonCheck();
         delete e.currentTarget.dataset.state;
         getLenis()?.start();
       }}
@@ -235,7 +259,7 @@ export default function CodeDialog({ ref, trackId, title }: { ref: Ref<CodeDialo
                 disabled={locked}
                 readOnly={busy}
                 data-filled={d ? "" : undefined}
-                onChange={(e) => onChange(i, e.target.value)}
+                onChange={(e) => onChange(i, e.nativeEvent as InputEvent, e.target.value)}
                 onKeyDown={(e) => onKeyDown(i, e)}
                 onPaste={(e) => onPaste(i, e)}
                 onFocus={(e) => e.target.select()}

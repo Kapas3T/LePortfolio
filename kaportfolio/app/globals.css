@@ -84,8 +84,9 @@ html {
   Focus drawn by the element itself (components/cx), outside the layers like the rule above:
   the code boxes light their border, and a track row is ringed whole by its button's ::after.
 */
+/* Transparent rather than none: forced-colors mode paints it, as the border and ring are dropped there. */
 .cx-digit:focus-visible {
-  outline: none;
+  outline: 2px solid transparent;
   border-radius: 0.75rem;
 }
 
@@ -642,13 +643,26 @@ html {
   /*
     The meter (Meter.tsx). Each bar's height is a scaleY that eases to the next track's shape, sweeping from the
     left (--d is the bar's place, 0 to 1). Bars stop at 86% of the meter, leaving room for the hover lift.
+    The HTML holds 64 bars with both shapes: below 48rem every other one hides and the rest take their 32-bar
+    height (--h2), so the server's meter is already right on a phone and hydration changes nothing.
   */
   .cx-bar {
     flex: 1;
     height: 86%;
     transform-origin: 50% 100%;
+    transform: scaleY(var(--h, 1));
     transition: transform 0.6s var(--ease-expo);
     transition-delay: calc(var(--d, 0) * 180ms);
+  }
+
+  @media (width < 48rem) {
+    .cx-bar {
+      transform: scaleY(var(--h2, 1));
+    }
+
+    .cx-bar:nth-child(even) {
+      display: none;
+    }
   }
 
   .cx-lift {
@@ -674,6 +688,15 @@ html {
 
   .cx-lit-inner {
     transform: translateX(100%);
+  }
+
+  /* Moved by script every frame while playing or hovering: their own layers, so the meter and the title over it
+     are not repainted for it. */
+  .cx-lit,
+  .cx-lit-inner,
+  .cx-head,
+  .cx-hover {
+    will-change: transform;
   }
 
   .cx-head,
