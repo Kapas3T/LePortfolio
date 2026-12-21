@@ -7,6 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vi
 import { whenIdle } from "@/lib/cx/queue";
 import { signPath } from "@/lib/cx/sign";
 import { hlsDir, hqFile, originalFile } from "@/lib/cx/storage";
+import { createSession } from "@/lib/auth/session";
 import { getTrack, updateTrack } from "@/lib/cx/tracks";
 import type { DownloadMode } from "@/lib/cx/types";
 import { closeDb, getDb } from "@/lib/db";
@@ -23,11 +24,17 @@ import { GET as keyGET } from "./[id]/v/[version]/key/route";
 import { GET as segGET } from "./[id]/v/[version]/seg/[file]/route";
 
 vi.mock("next/cache", () => ({ cacheTag: vi.fn(), cacheLife: vi.fn(), revalidateTag: vi.fn() }));
+// The routes read the session cookie; a test sets `requestCookies.cx_session` to act as the admin.
+const requestCookies = vi.hoisted(() => ({}) as Record<string, string>);
+vi.mock("next/headers", () => ({
+  cookies: async () => ({ get: (name: string) => (name in requestCookies ? { name, value: requestCookies[name] } : undefined) }),
+}));
 
 beforeAll(async () => { await runMigrations(); });
 beforeEach(async () => {
   await getDb().execute(sql`truncate tracks, sessions`);
   await resetMedia();
+  for (const name of Object.keys(requestCookies)) delete requestCookies[name];
 });
 afterEach(whenIdle);
 afterAll(closeDb);
@@ -182,6 +189,24 @@ test("max quality is only served in open mode and supports Safari's bytes=0-1 pr
 
   const locked = await publishedTrack({ mode: "code" });
   expect((await hqGET(req(`/api/cx/${locked.id}/hq`), params({ id: locked.id }))).status).toBe(404);
+});
+
+test("the admin's session streams a draft and the max-quality file in every mode", async () => {
+  const draft = await updateTrack((await processedTrack("Draft")).id, { downloadMode: "stream_only" });
+  expect(draft.status).not.toBe("published");
+  expect((await streamGET(req(`/api/cx/${draft.id}/stream.m3u8`), params({ id: draft.id }))).status).toBe(404);
+  expect((await hqGET(req(`/api/cx/${draft.id}/hq`), params({ id: draft.id }))).status).toBe(404);
+
+  requestCookies.cx_session = (await createSession("111111111111111111")).token;
+  expect((await streamGET(req(`/api/cx/${draft.id}/stream.m3u8`), params({ id: draft.id }))).status).toBe(200);
+  expect((await hqGET(req(`/api/cx/${draft.id}/hq`), params({ id: draft.id }))).status).toBe(200);
+  for (const mode of ["code", "stream_only"] as const) {
+    const t = await publishedTrack({ mode });
+    expect((await hqGET(req(`/api/cx/${t.id}/hq`), params({ id: t.id }))).status).toBe(200);
+  }
+
+  requestCookies.cx_session = "forged";
+  expect((await hqGET(req(`/api/cx/${draft.id}/hq`), params({ id: draft.id }))).status).toBe(404);
 });
 
 test("code mode: wrong codes count down, the fifth locks, the right one gives a one-minute link", async () => {

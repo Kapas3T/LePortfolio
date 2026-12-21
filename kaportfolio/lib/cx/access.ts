@@ -1,8 +1,9 @@
+import { getSession } from "@/lib/auth/session";
 import type { Track } from "@/lib/db/schema";
 
-/** Whether the request comes from the admin's session. There are no sessions yet: nobody is admin. */
+/** Whether the request carries a valid admin session (only the admin's Discord id ever gets one). */
 export async function isAdminRequest(): Promise<boolean> {
-  return false;
+  return (await getSession()) !== null;
 }
 
 /** A version is live, and the track is published (drafts are for the admin only). */
