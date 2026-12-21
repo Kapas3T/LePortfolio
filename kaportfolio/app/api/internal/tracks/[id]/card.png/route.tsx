@@ -10,7 +10,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   try {
     const track = await getTrack((await params).id);
     if (!track) throw new TrackError("not_found", "This track doesn't exist.");
-    return await renderCardOf(track);
+    return await renderCardOf(track, "no-store");
   } catch (e) {
     return errorResponse(e);
   }

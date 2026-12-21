@@ -47,9 +47,14 @@ function coverUrl(cover: ArrayBuffer): string {
 export async function readCover(track: Pick<Track, "id" | "coverExt">): Promise<ArrayBuffer | null> {
   if (!track.coverExt) return null;
   const file = coverFile(track.id, track.coverExt);
-  const bytes =
-    track.coverExt === "webp" ? await ifExists(webpAsPng(file)).catch(() => null) : await ifExists(fs.readFile(file));
-  return bytes ? new Uint8Array(bytes).buffer : null;
+  try {
+    const bytes = await ifExists(track.coverExt === "webp" ? webpAsPng(file) : fs.readFile(file));
+    return bytes ? new Uint8Array(bytes).buffer : null;
+  } catch (e) {
+    // A cover must never break a link preview: the card goes out without it.
+    console.warn(`cx: cover of track ${track.id} unreadable, rendering the card without it`, e);
+    return null;
+  }
 }
 
 async function webpAsPng(file: string): Promise<Buffer> {
@@ -72,8 +77,25 @@ export interface TrackCardInput {
   cover?: ArrayBuffer | null;
 }
 
-export async function renderTrackCard(input: TrackCardInput): Promise<ImageResponse> {
-  const { title, kind, bpm, key, cover } = input;
+/** What crawlers and chat apps may keep: titles, covers and publication change under the same URL. */
+export const PREVIEW_CACHE = "public, max-age=300, s-maxage=300";
+
+/** The card as a finished response. A cover the renderer rejects (corrupt image) is dropped and the card drawn again without it. */
+export async function renderTrackCard(input: TrackCardInput, cacheControl: string = PREVIEW_CACHE): Promise<Response> {
+  const fontData = await archivo();
+  const headers = { "content-type": "image/png", "cache-control": cacheControl };
+  if (input.cover) {
+    try {
+      return new Response(await draw(input, input.cover, fontData).arrayBuffer(), { headers });
+    } catch (e) {
+      console.warn("cx: cover rejected by the renderer, rendering the card without it", e);
+    }
+  }
+  return new Response(await draw(input, null, fontData).arrayBuffer(), { headers });
+}
+
+function draw(input: TrackCardInput, cover: ArrayBuffer | null, fontData: Buffer): ImageResponse {
+  const { title, kind, bpm, key } = input;
   const columnWidth = WIDTH - 2 * PAD - (cover ? COVER + COVER_GAP : 0);
   const size = titleSize(title, columnWidth);
   const bars = barHeights(input.peaks, BARS);
@@ -101,12 +123,12 @@ export async function renderTrackCard(input: TrackCardInput): Promise<ImageRespo
         <div style={{ display: "flex", position: "absolute", right: PAD, bottom: PAD, fontSize: 30, lineHeight: 1.2, color: SIGNAL }}>kapas3t.com/cx</div>
       </div>
     ),
-    { width: WIDTH, height: HEIGHT, fonts: [{ name: "Archivo", data: await archivo(), weight: 800, style: "normal" }] },
+    { width: WIDTH, height: HEIGHT, fonts: [{ name: "Archivo", data: fontData, weight: 800, style: "normal" }] },
   );
 }
 
 /** The card of a stored track, draft or not. */
-export async function renderCardOf(track: Track): Promise<ImageResponse> {
+export async function renderCardOf(track: Track, cacheControl?: string): Promise<Response> {
   return renderTrackCard({
     title: track.title,
     peaks: track.peaks ?? [],
@@ -114,5 +136,5 @@ export async function renderCardOf(track: Track): Promise<ImageResponse> {
     bpm: track.bpm,
     key: track.key,
     cover: await readCover(track),
-  });
+  }, cacheControl);
 }

@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { connection } from "next/server";
-import { renderCardOf } from "@/lib/cx/card-image";
+import { PREVIEW_CACHE, renderCardOf } from "@/lib/cx/card-image";
 import { pickFeatured } from "@/lib/cx/featured";
 import { getPublishedTracks, getTrack } from "@/lib/cx/tracks";
 
@@ -16,5 +16,5 @@ export default async function Image() {
   const track = featured && (await getTrack(featured.id));
   if (track) return renderCardOf(track);
   const site = await fs.readFile(path.join(process.cwd(), "app/opengraph-image.png"));
-  return new Response(new Uint8Array(site), { headers: { "content-type": "image/png" } });
+  return new Response(new Uint8Array(site), { headers: { "content-type": "image/png", "cache-control": PREVIEW_CACHE } });
 }
