@@ -80,6 +80,24 @@ html {
   outline-color: var(--signal-night);
 }
 
+/*
+  Focus drawn by the element itself (components/cx), outside the layers like the rule above:
+  the code boxes light their border, and a track row is ringed whole by its button's ::after.
+*/
+.cx-digit:focus-visible {
+  outline: none;
+  border-radius: 0.75rem;
+}
+
+.cx-row-button:focus-visible {
+  outline: none;
+}
+
+.cx-row-button:focus-visible::after {
+  outline: 2px solid var(--signal-night);
+  outline-offset: -2px;
+}
+
 @layer components {
   /* The one orchestrated entrance: text arrives after the signal has drawn itself. */
   .intro-fade {
@@ -598,6 +616,372 @@ html {
   .speed-pill {
     transition: transform 0.45s cubic-bezier(0.34, 1.3, 0.64, 1);
   }
+
+  /*
+    The _CX console (components/cx). Transform and opacity only.
+    On arrival the label, the transport and the list rise in turn (--rise), the meter's bars grow from the floor
+    in a ripple from the left, and the title's words come up from their line.
+  */
+  .cx-rise {
+    animation: cx-rise 0.9s var(--ease-expo) both;
+    animation-delay: calc(0.08s + var(--rise, 0) * 0.12s);
+  }
+
+  @keyframes cx-rise {
+    from {
+      opacity: 0;
+      transform: translateY(0.75rem);
+    }
+  }
+
+  /* Another track: its label slides in where the last one was. */
+  .cx-swap {
+    animation: player-swap 0.5s var(--ease-expo) both;
+  }
+
+  /*
+    The meter (Meter.tsx). Each bar's height is a scaleY that eases to the next track's shape, sweeping from the
+    left (--d is the bar's place, 0 to 1). Bars stop at 86% of the meter, leaving room for the hover lift.
+  */
+  .cx-bar {
+    flex: 1;
+    height: 86%;
+    transform-origin: 50% 100%;
+    transition: transform 0.6s var(--ease-expo);
+    transition-delay: calc(var(--d, 0) * 180ms);
+  }
+
+  .cx-lift {
+    display: block;
+    height: 100%;
+    transform-origin: 50% 100%;
+  }
+
+  .cx-bar-in {
+    display: block;
+    height: 100%;
+    border-radius: 2px;
+    background: currentColor;
+    transform-origin: 50% 100%;
+    animation: grow-y 1s var(--ease-expo) both;
+    animation-delay: calc(0.12s + var(--d, 0) * 0.45s);
+  }
+
+  /* The lit copy, revealed up to the playhead by translation (paint() in Meter.tsx). */
+  .cx-lit {
+    transform: translateX(-100%);
+  }
+
+  .cx-lit-inner {
+    transform: translateX(100%);
+  }
+
+  .cx-head,
+  .cx-hover {
+    opacity: 0;
+    transition: opacity 0.3s var(--ease-out);
+  }
+
+  .cx-meter[data-live] .cx-head,
+  .cx-meter[data-scrubbing] .cx-hover {
+    opacity: 1;
+  }
+
+  @media (hover: hover) {
+    .cx-meter[data-hover] .cx-hover {
+      opacity: 1;
+    }
+  }
+
+  /* While dragging, the playhead itself follows the finger; the hairline would double it. */
+  .cx-meter[data-scrubbing] .cx-hairline {
+    opacity: 0;
+  }
+
+  /* The title over the meter: as wide as the screen allows, smaller as it gets longer (--len, its characters). */
+  .cx-title {
+    font-size: clamp(2.25rem, min(11vw, calc(320vw / var(--len))), 4rem);
+    line-height: 0.9;
+    letter-spacing: -0.015em;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+  }
+
+  @media (min-width: 48rem) {
+    .cx-title {
+      font-size: clamp(2.5rem, min(6.4vw, calc(180vw / var(--len))), 7.5rem);
+      line-height: 0.86;
+      /* A halo of the night, so the words read over the bars. */
+      text-shadow:
+        0 0 0.3em var(--night),
+        0 0 0.1em var(--night);
+    }
+  }
+
+  .cx-word-clip {
+    display: inline-block;
+    padding-bottom: 0.12em;
+    clip-path: inset(-0.6em -0.4em 0 -0.4em);
+  }
+
+  .cx-word {
+    display: inline-block;
+    animation: cx-word 1s var(--ease-expo) both;
+    animation-delay: calc(0.2s + var(--i, 0) * 60ms);
+  }
+
+  @keyframes cx-word {
+    from {
+      transform: translateY(110%);
+    }
+  }
+
+  /* The big play button: a little lift on hover, a sink when pressed, the loading arc while it waits. */
+  .cx-play:hover {
+    transform: scale(1.05);
+  }
+
+  .cx-play:active {
+    transform: scale(0.92);
+  }
+
+  .cx-play[data-waiting] .player-ring {
+    opacity: 1;
+    animation: player-spin 0.9s linear infinite;
+  }
+
+  /* The download pill: the lock's shackle lifts and the arrow dips under the pointer; it keeps dipping while busy. */
+  .cx-download {
+    transition:
+      border-color 0.3s var(--ease-out),
+      background-color 0.3s var(--ease-out),
+      transform 0.4s var(--ease-expo);
+  }
+
+  .cx-download:active {
+    transform: scale(0.95);
+  }
+
+  .cx-shackle,
+  .cx-arrow {
+    transition: transform 0.35s var(--ease-expo);
+  }
+
+  .cx-download:hover .cx-shackle {
+    transform: translateY(-2px);
+  }
+
+  .cx-download:hover .cx-arrow {
+    transform: translateY(2px);
+  }
+
+  .cx-download[data-status="busy"] .cx-arrow {
+    animation: cx-dip 0.7s var(--ease-out) infinite;
+  }
+
+  @keyframes cx-dip {
+    50% {
+      transform: translateY(3px);
+    }
+  }
+
+  /* The list (TrackList.tsx): rows rise one after another; under the pointer a row lights up and its number turns into play. */
+  .cx-row {
+    animation: cx-rise 0.8s var(--ease-expo) both;
+    animation-delay: calc(0.45s + var(--i, 0) * 40ms);
+  }
+
+  .cx-row-bg,
+  .cx-row-idle {
+    transition: opacity 0.25s var(--ease-out);
+  }
+
+  .cx-row-bg {
+    opacity: 0;
+  }
+
+  .cx-row-idle {
+    display: inline-block;
+  }
+
+  .cx-row-hover {
+    opacity: 0;
+    transform: scale(0.6);
+    transition:
+      opacity 0.2s var(--ease-out),
+      transform 0.35s var(--ease-expo);
+  }
+
+  @media (hover: hover) {
+    .cx-row:hover .cx-row-bg {
+      opacity: 1;
+    }
+
+    .cx-row:hover .cx-row-idle {
+      opacity: 0;
+    }
+
+    .cx-row:hover .cx-row-hover {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  /* The whole row is the button's target (its ::after), and lights up when the button has the keyboard focus. */
+  .cx-row:has(.cx-row-button:focus-visible) .cx-row-bg {
+    opacity: 1;
+  }
+
+  /* The playing row's equalizer: three bars bouncing out of step, resting while paused. */
+  .cx-eq > span {
+    transform-origin: 50% 100%;
+    transform: scaleY(calc(0.45 + var(--i, 0) * 0.2));
+    animation: cx-eq calc(0.62s + var(--i, 0) * 0.17s) var(--ease-out) infinite alternate;
+    animation-delay: calc(var(--i, 0) * -0.27s);
+    animation-play-state: paused;
+  }
+
+  .cx-eq[data-playing] > span {
+    animation-play-state: running;
+  }
+
+  @keyframes cx-eq {
+    from {
+      transform: scaleY(0.3);
+    }
+    to {
+      transform: scaleY(1);
+    }
+  }
+
+  /* Nothing published yet: a flat meter with a slow swell running through it. */
+  .cx-idle-bar {
+    flex: 1;
+    height: 86%;
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--paper) 17%, transparent);
+    transform-origin: 50% 100%;
+    transform: scaleY(0.06);
+    animation: cx-idle 2.8s ease-in-out infinite;
+    animation-delay: calc(var(--d, 0) * 1.4s - 2.8s);
+  }
+
+  @keyframes cx-idle {
+    50% {
+      transform: scaleY(0.16);
+    }
+  }
+
+  /* The code dialog (CodeDialog.tsx): it rises in over a dimmed page and sinks away when closed. */
+  .cx-dialog {
+    max-width: none;
+    max-height: none;
+    overscroll-behavior: contain;
+  }
+
+  .cx-dialog::backdrop {
+    background: color-mix(in srgb, var(--night) 72%, transparent);
+  }
+
+  .cx-dialog[open] {
+    animation: cx-dialog-in 0.5s var(--ease-expo) both;
+  }
+
+  .cx-dialog[open]::backdrop {
+    animation: menu-in 0.3s var(--ease-out) both;
+  }
+
+  .cx-dialog[data-state="closing"] {
+    animation: cx-dialog-out 0.22s var(--ease-out) both;
+  }
+
+  .cx-dialog[data-state="closing"]::backdrop {
+    animation: menu-out 0.22s var(--ease-out) both;
+  }
+
+  @keyframes cx-dialog-in {
+    from {
+      opacity: 0;
+      transform: translateY(1rem) scale(0.97);
+    }
+  }
+
+  @keyframes cx-dialog-out {
+    to {
+      opacity: 0;
+      transform: translateY(0.5rem) scale(0.98);
+    }
+  }
+
+  /* A digit lands with a small tick; a wrong code shakes the row; the right one gives way to the check mark. */
+  .cx-digit {
+    transition:
+      border-color 0.2s var(--ease-out),
+      opacity 0.25s var(--ease-out),
+      transform 0.4s var(--ease-expo);
+  }
+
+  .cx-digit[data-filled] {
+    animation: cx-tick 0.35s var(--ease-expo);
+  }
+
+  @keyframes cx-tick {
+    40% {
+      transform: scale(1.07);
+    }
+  }
+
+  .cx-digits[data-state="wrong"] {
+    animation: cx-shake 0.45s var(--ease-out);
+  }
+
+  @keyframes cx-shake {
+    15% {
+      transform: translateX(-10px);
+    }
+    30% {
+      transform: translateX(9px);
+    }
+    45% {
+      transform: translateX(-6px);
+    }
+    60% {
+      transform: translateX(4px);
+    }
+    75% {
+      transform: translateX(-2px);
+    }
+  }
+
+  .cx-digits[data-state="checking"] .cx-digit {
+    opacity: 0.6;
+  }
+
+  .cx-digits[data-state="done"] .cx-digit {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+
+  .cx-check {
+    animation: cx-pop 0.55s cubic-bezier(0.34, 1.4, 0.64, 1) 0.1s both;
+  }
+
+  @keyframes cx-pop {
+    from {
+      opacity: 0;
+      transform: scale(0.4);
+    }
+  }
+
+  .cx-check-short {
+    transform-origin: 0 50%;
+    animation: grow-x 0.18s var(--ease-out) 0.35s both;
+  }
+
+  .cx-check-long {
+    transform-origin: 50% 100%;
+    animation: grow-y 0.26s var(--ease-out) 0.5s both;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -629,6 +1013,51 @@ html {
   .seek-dot,
   .speed-pill {
     transition: none;
+  }
+
+  /*
+    The _CX console: everything arrives in place, the bars change shape at once and hold still (the meter's springs
+    are off in Meter.tsx), the dialog opens and closes without moving, a wrong code just says so, and the check
+    mark is simply there.
+  */
+  .cx-rise,
+  .cx-swap,
+  .cx-bar-in,
+  .cx-word,
+  .cx-row,
+  .cx-eq > span,
+  .cx-idle-bar,
+  .cx-play[data-waiting] .player-ring,
+  .cx-download[data-status="busy"] .cx-arrow,
+  .cx-dialog[open],
+  .cx-dialog[open]::backdrop,
+  .cx-digit[data-filled],
+  .cx-digits[data-state="wrong"],
+  .cx-check,
+  .cx-check-short,
+  .cx-check-long {
+    animation: none;
+  }
+
+  .cx-bar,
+  .cx-head,
+  .cx-hover,
+  .cx-download,
+  .cx-shackle,
+  .cx-arrow,
+  .cx-row-bg,
+  .cx-row-idle,
+  .cx-row-hover,
+  .cx-digit {
+    transition: none;
+  }
+
+  .cx-play:hover,
+  .cx-play:active,
+  .cx-download:active,
+  .cx-download:hover .cx-shackle,
+  .cx-download:hover .cx-arrow {
+    transform: none;
   }
 
   ::view-transition-group(*),

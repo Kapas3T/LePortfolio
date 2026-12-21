@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { getCalendar } from "@/lib/calendar";
 
 const EMAIL = "contact@kapas3t.com";
@@ -53,6 +54,12 @@ export default async function Contact() {
             Back to top
           </a>
         </div>
+        {/* The way into the admin: there for whoever looks for it, quiet for everyone else. */}
+        <p className="mt-3 text-[0.8125rem] text-dim-night/60">
+          <Link href="/admin" prefetch={false} className="transition-colors duration-300 hover:text-paper">
+            Admin? - Log in here.
+          </Link>
+        </p>
       </footer>
     </section>
   );

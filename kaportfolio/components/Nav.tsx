@@ -9,13 +9,16 @@ import { getLenis } from "@/components/SmoothScroll";
 const links = [
   { to: "#about", label: "About" },
   { to: "/code", label: "Code" },
-  { to: "#sound", label: "Sound" },
+  { to: "/cx", label: "Sound" },
   { to: "#work", label: "Work" },
   { to: "#contact", label: "Contact" },
 ];
 
-// Page transitions (globals.css): the code page is one step deeper, everything else leads back home.
-const direction = (href: string) => [href === "/code" ? "nav-forward" : "nav-back"];
+// Page transitions (globals.css): the code and sound pages are one step deeper, everything else leads back home.
+const direction = (href: string) => [href === "/code" || href === "/cx" ? "nav-forward" : "nav-back"];
+
+// A page's own link, also lit on the pages under it (/cx/<slug> belongs to Sound).
+const isHere = (to: string, pathname: string) => to.startsWith("/") && (pathname === to || pathname.startsWith(`${to}/`));
 
 /**
  * The nav takes the color of whatever surface sits under it: ink on the light code side,
@@ -132,7 +135,7 @@ export default function Nav() {
                   home={home}
                   pathname={pathname}
                   className={`pointer-events-auto font-medium transition-opacity duration-300 wdth-112 hover:opacity-100 ${
-                    link.to === pathname ? "opacity-100" : "opacity-70"
+                    isHere(link.to, pathname) ? "opacity-100" : "opacity-70"
                   }`}
                 />
               </li>
@@ -185,7 +188,7 @@ export default function Nav() {
                   pathname={pathname}
                   onClick={leaveMenu}
                   className={`block py-1 text-[clamp(2.75rem,13vw,4.5rem)] leading-[1.02] font-bold tracking-[-0.02em] wdth-118 ${
-                    link.to === pathname ? "text-signal-night" : ""
+                    isHere(link.to, pathname) ? "text-signal-night" : ""
                   }`}
                 />
               </li>

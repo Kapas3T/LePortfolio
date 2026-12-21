@@ -125,7 +125,7 @@ export default function TwoWorlds({ studyYear }: { studyYear: string }) {
             title="The sound stuff."
             body="Music, sound design and graphic work. Releases, unreleased tracks and the visuals around them."
             link="Open _CX"
-            href="#"
+            href="/cx"
             size="text-[clamp(8rem,31vw,33rem)]"
             width={soundWidth}
             shift={soundShift}
@@ -165,8 +165,6 @@ function World({
 }) {
   const variation = useMotionTemplate`"wdth" ${width}`;
   const day = tone === "day";
-  // _CX has no page yet ("#"), so only a real destination turns the big name into a link.
-  const hasPage = href !== "#";
 
   return (
     <div
@@ -197,17 +195,13 @@ function World({
         style={{ fontVariationSettings: variation, y: shift }}
         className={`${size} pb-[0.14em] leading-[0.8] font-extrabold tracking-[-0.025em] whitespace-nowrap`}
       >
-        {hasPage ? (
-          <Link
-            href={href}
-            transitionTypes={["nav-forward"]}
-            className={`block w-fit transition-colors duration-500 ${day ? "hover:text-signal" : "hover:text-signal-night"}`}
-          >
-            {name}
-          </Link>
-        ) : (
-          name
-        )}
+        <Link
+          href={href}
+          transitionTypes={["nav-forward"]}
+          className={`block w-fit transition-colors duration-500 ${day ? "hover:text-signal" : "hover:text-signal-night"}`}
+        >
+          {name}
+        </Link>
       </motion.h2>
     </div>
   );
