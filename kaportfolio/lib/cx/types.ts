@@ -50,7 +50,8 @@ export interface InternalTrack {
 
 export interface TrackPatch {
   title?: string;
-  bpm?: number | null;
+  /** A number, or text holding one (a form field). */
+  bpm?: number | string | null;
   key?: string | null;
   spotifyUrl?: string | null;
   soundcloudUrl?: string | null;

@@ -99,6 +99,15 @@ html {
   outline-offset: -2px;
 }
 
+/* The admin's pills and round buttons keep their shape under the focus ring; its fields light their border. */
+.admin-pill:focus-visible {
+  border-radius: 9999px;
+}
+
+.admin-field:focus-visible {
+  outline: 2px solid transparent;
+}
+
 @layer components {
   /* The one orchestrated entrance: text arrives after the signal has drawn itself. */
   .intro-fade {
@@ -1005,6 +1014,85 @@ html {
     transform-origin: 50% 100%;
     animation: grow-y 0.26s var(--ease-out) 0.5s both;
   }
+
+  /*
+    The admin (components/admin). Transform and opacity only. Rows rise in turn like the _CX list; a panel (edit,
+    delete) rises where it opens; a state that changes slides in; "Copied" flips in under "Copy link".
+  */
+  .admin-row {
+    animation: cx-rise 0.7s var(--ease-expo) both;
+    animation-delay: calc(0.3s + var(--i, 0) * 35ms);
+  }
+
+  .admin-panel {
+    animation: cx-rise 0.45s var(--ease-expo) both;
+  }
+
+  .admin-swap {
+    animation: player-swap 0.4s var(--ease-expo) both;
+  }
+
+  /* Buttons sink a little when pressed. */
+  .admin-press {
+    transition:
+      border-color 0.3s var(--ease-out),
+      transform 0.4s var(--ease-expo);
+  }
+
+  .admin-press:active {
+    transform: scale(0.95);
+  }
+
+  .admin-flip > span {
+    transition:
+      opacity 0.2s var(--ease-out),
+      transform 0.4s var(--ease-expo);
+  }
+
+  .admin-flip > span:last-child,
+  .admin-flip[data-flipped] > span:first-child {
+    opacity: 0;
+  }
+
+  .admin-flip > span:last-child {
+    transform: translateY(0.6em);
+  }
+
+  .admin-flip[data-flipped] > span:first-child {
+    transform: translateY(-0.6em);
+  }
+
+  .admin-flip[data-flipped] > span:last-child {
+    opacity: 1;
+    transform: none;
+  }
+
+  /* A file held over the upload zone lights it: the lit layer fades in. */
+  .admin-drop-glow {
+    opacity: 0;
+    transition: opacity 0.25s var(--ease-out);
+  }
+
+  .admin-drop[data-over] .admin-drop-glow {
+    opacity: 1;
+  }
+
+  .admin-progress {
+    transform-origin: 0 50%;
+    transition: transform 0.2s linear;
+  }
+
+  /* Processing: a short line runs through its track, over and over. */
+  .admin-scan > span {
+    transform: translateX(-100%);
+    animation: admin-scan 1.3s var(--ease-out) infinite;
+  }
+
+  @keyframes admin-scan {
+    to {
+      transform: translateX(200%);
+    }
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1080,6 +1168,30 @@ html {
   .cx-download:active,
   .cx-download:hover .cx-shackle,
   .cx-download:hover .cx-arrow {
+    transform: none;
+  }
+
+  /* The admin: rows and panels are simply there, labels change in place, the processing line holds still. */
+  .admin-row,
+  .admin-panel,
+  .admin-swap,
+  .admin-scan > span {
+    animation: none;
+  }
+
+  .admin-scan > span {
+    transform: translateX(50%);
+  }
+
+  .admin-flip > span,
+  .admin-drop-glow,
+  .admin-progress,
+  .admin-press {
+    transition: none;
+  }
+
+  .admin-flip > span,
+  .admin-press:active {
     transform: none;
   }
 

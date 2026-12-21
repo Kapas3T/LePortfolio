@@ -41,7 +41,7 @@ function decodeHeader(request: Request, name: string): string | null {
   }
 }
 
-/** The body and metadata of an upload from the bot; text headers are encodeURIComponent-encoded. */
+/** The body and metadata of an upload from the bot (the admin sends only the name and type); text headers are encodeURIComponent-encoded. */
 export function readUpload(request: Request) {
   const filename = decodeHeader(request, "x-filename");
   if (!filename) throw new TrackError("invalid", "The x-filename header is missing.");
