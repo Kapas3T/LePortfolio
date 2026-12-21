@@ -31,6 +31,10 @@ export async function readSession(token: string | undefined): Promise<{ discordU
     await getDb().delete(sessions).where(eq(sessions.id, id));
     return null;
   }
+  // A session belongs to the admin of today: changing ADMIN_DISCORD_ID revokes the old account's sessions.
+  // An unset or empty id means nobody is admin.
+  const adminId = process.env.ADMIN_DISCORD_ID;
+  if (!adminId || row.discordUserId !== adminId) return null;
   return { discordUserId: row.discordUserId };
 }
 

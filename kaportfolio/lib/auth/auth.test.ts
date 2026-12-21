@@ -47,6 +47,17 @@ test("a session token is stored only as its hash and lasts 30 days", async () =>
   expect(await readSession(undefined)).toBeNull();
 });
 
+test("a session is only admin while its account is the configured admin", async () => {
+  const other = await createSession("999999999999999999");
+  expect(await readSession(other.token)).toBeNull();
+  const { token } = await createSession(ADMIN);
+  expect(await readSession(token)).toEqual({ discordUserId: ADMIN });
+  vi.stubEnv("ADMIN_DISCORD_ID", "");
+  expect(await readSession(token)).toBeNull();
+  vi.stubEnv("ADMIN_DISCORD_ID", "333333333333333333");
+  expect(await readSession(token)).toBeNull();
+});
+
 test("an expired session is refused and removed", async () => {
   const { token } = await createSession(ADMIN);
   await getDb().update(sessions).set({ expiresAt: new Date(Date.now() - 1000) }).where(eq(sessions.id, hashToken(token)));
@@ -81,6 +92,16 @@ test("Discord answers that aren't a clean success are failures", async () => {
   await expect(exchangeCode("c", async () => Response.json({}))).rejects.toThrow();
   await expect(fetchUserId("t", async () => new Response("no", { status: 401 }))).rejects.toThrow();
   await expect(fetchUserId("t", async () => Response.json({ id: 5 }))).rejects.toThrow();
+  // A malformed 2xx never echoes the body (it could hold a token) in the error.
+  await expect(exchangeCode("c", async () => new Response("{\"access_token\": SECRETTOKEN", { status: 200 }))).rejects.toThrow("Discord answer isn't JSON");
+  await expect(exchangeCode("c", async () => new Response("{\"access_token\": SECRETTOKEN", { status: 200 }))).rejects.not.toThrow(/SECRETTOKEN/);
+  // Both calls carry a timeout.
+  const seen: (AbortSignal | null | undefined)[] = [];
+  const spy = async (_: string | URL | Request, init?: RequestInit) => { seen.push(init?.signal); return Response.json({ access_token: "t", id: ADMIN }); };
+  await exchangeCode("c", spy as typeof fetch);
+  await fetchUserId("t", spy as typeof fetch);
+  expect(seen).toHaveLength(2);
+  for (const signal of seen) expect(signal).toBeInstanceOf(AbortSignal);
   expect(await fetchUserId("t", async () => Response.json({ id: ADMIN }))).toBe(ADMIN);
 });
 
@@ -124,6 +145,7 @@ test("the callback checks the state before asking Discord anything", async () =>
 
 test("any Discord failure, a missing code or an unset admin id gives error=failed and no session", async () => {
   const failed = "http://localhost:3000/admin/login?error=failed";
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
   stubDiscord(ADMIN, { tokenStatus: 500 });
   let res = await callback("?code=c&state=a", "cx_oauth_state=a");
   expect(res.headers.get("location")).toBe(failed);
@@ -133,16 +155,38 @@ test("any Discord failure, a missing code or an unset admin id gives error=faile
   res = await callback("?code=c&state=a", "cx_oauth_state=a");
   expect(res.headers.get("location")).toBe(failed);
 
+  // A Discord call that times out is a failure too.
+  vi.stubGlobal("fetch", vi.fn(async () => { throw new DOMException("The operation timed out.", "TimeoutError"); }));
+  res = await callback("?code=c&state=a", "cx_oauth_state=a");
+  expect(res.headers.get("location")).toBe(failed);
+
   stubDiscord(ADMIN);
   res = await callback("?error=access_denied&state=a", "cx_oauth_state=a");
   expect(res.headers.get("location")).toBe(failed);
 
   // An empty admin id never matches anything, not even an empty Discord id.
   vi.stubEnv("ADMIN_DISCORD_ID", "");
-  const log = vi.spyOn(console, "error").mockImplementation(() => {});
   res = await callback("?code=c&state=a", "cx_oauth_state=a");
   expect(res.headers.get("location")).toBe(failed);
   expect(log.mock.calls.flat().join(" ")).toContain("ADMIN_DISCORD_ID");
   expect(setCookie(res, "cx_session")).toBeUndefined();
   expect(await getDb().select().from(sessions)).toHaveLength(0);
+
+  // Failures are logged, but never with the code or the token.
+  const logged = log.mock.calls.flat().map(String);
+  expect(logged.length).toBeGreaterThanOrEqual(4);
+  expect(logged.some((m) => m.includes("Discord answered 500"))).toBe(true);
+  // The code is "c" and the token "t": neither shows up as a word in what was logged.
+  for (const m of logged) expect(m).not.toMatch(/\b[ct]\b/);
+  for (const arg of log.mock.calls.flat()) expect(typeof arg).toBe("string");
+});
+
+test("a malformed 2xx from Discord is logged without any of its body", async () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.stubGlobal("fetch", vi.fn(async () => new Response('{"access_token": SECRETTOKEN', { status: 200 })));
+  const res = await callback("?code=SECRETCODE&state=a", "cx_oauth_state=a");
+  expect(res.headers.get("location")).toBe("http://localhost:3000/admin/login?error=failed");
+  const logged = log.mock.calls.flat().join(" ");
+  expect(logged).toContain("Discord answer isn't JSON");
+  expect(logged).not.toMatch(/SECRET/);
 });
