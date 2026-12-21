@@ -26,7 +26,14 @@ export async function generateMetadata({ params }: PageProps<"/cx/[slug]">): Pro
   const description = [track.kind === "released" ? "Released" : "Unreleased", track.bpm != null && `${track.bpm} BPM`, track.key, "kapas"]
     .filter(Boolean)
     .join(" · ");
-  return { title, description, openGraph: { title, description, siteName: "kapas", type: "website" } };
+  // The image is named here, not inherited from the opengraph-image file, because only this can carry the title as alt text.
+  const image = { url: `/cx/${encodeURIComponent(track.slug)}/opengraph-image`, width: 1200, height: 630, alt: title };
+  return {
+    title,
+    description,
+    openGraph: { title, description, siteName: "kapas", type: "website", images: [image] },
+    twitter: { card: "summary_large_image", images: [image] },
+  };
 }
 
 /** A shared link: the same console, with this track on the meter, ready to play. */
