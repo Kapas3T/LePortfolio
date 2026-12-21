@@ -19,6 +19,11 @@ test.each([
   ["Late night prod · 140 · Fm", { title: "Late night prod", bpm: 140, key: "Fm" }],
   ["Late night prod, 140, Fm", { title: "Late night prod", bpm: 140, key: "Fm" }],
   ["Song 140 128", { title: "Song 140", bpm: 128, key: null }],
+  ["A, B and C", { title: "A, B and C", bpm: null, key: null }],
+  ["Hello, world 140 Fm", { title: "Hello, world", bpm: 140, key: "Fm" }],
+  ["Rock·Roll 120", { title: "Rock·Roll", bpm: 120, key: null }],
+  ["Dance|Mix", { title: "Dance|Mix", bpm: null, key: null }],
+  ["prod, 140, Fm", { title: "prod", bpm: 140, key: "Fm" }],
   ["Slow 40", { title: "Slow", bpm: 40, key: null }],
   ["Fast 300bpm", { title: "Fast", bpm: 300, key: null }],
 ])("parseCaption(%j)", (text, out) => expect(parseCaption(text)).toEqual(out));

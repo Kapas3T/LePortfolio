@@ -42,8 +42,10 @@ function asBpm(token: string): number | null {
  * A key only counts next to a BPM or a separator, so "I Am" and "Plan A" stay titles.
  */
 export function parseCaption(text: string): Caption {
-  const line = text.split("\n").find((l) => l.trim()) ?? "";
-  const tokens = line.replace(/([|·,])/g, " $1 ").split(/\s+/).filter(Boolean);
+  const line = (text.split("\n").find((l) => l.trim()) ?? "").trim();
+  // Separators `|`, `·` and `,` are tokens of their own; offsets let the title keep its exact characters.
+  const found = [...line.matchAll(/[|·,]|[^\s|·,]+/g)];
+  const tokens = found.map((m) => m[0]);
 
   let end = tokens.length;
   let bpm: number | null = null;
@@ -79,6 +81,7 @@ export function parseCaption(text: string): Caption {
     end = keyEnd;
   }
 
-  const title = tokens.slice(0, end).join(" ").replace(EDGE_SEPARATORS, "");
+  const last = found[end - 1];
+  const title = end > 0 ? line.slice(0, last.index + last[0].length).replace(EDGE_SEPARATORS, "") : "";
   return { title: title || null, bpm, key };
 }
