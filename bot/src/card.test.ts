@@ -1,0 +1,93 @@
+import { describe, expect, test } from "vitest";
+import { deletedCard, parseCustomId, receivingCard, trackCard, uploadFailedCard } from "./card.js";
+import { sampleTrack } from "./fixtures.js";
+import type { InternalTrack } from "./types.js";
+
+const track = (p: Partial<InternalTrack>): InternalTrack => ({ ...sampleTrack, ...p });
+
+function parts(opts: ReturnType<typeof trackCard>) {
+  const rows = (opts.components ?? []).map((r) => (r as any).toJSON().components as any[]);
+  const embed = (opts.embeds![0] as any).toJSON();
+  return { buttons: rows[0], select: rows[1][0], embed, text: JSON.stringify(embed) };
+}
+
+describe("trackCard", () => {
+  test("a ready draft shows the info line and every component enabled", () => {
+    const { buttons, select, embed } = parts(trackCard(track({})));
+    expect(embed.color).toBe(0x2340ff);
+    expect(embed.title).toBe("Été 2026");
+    expect(embed.description).toContain("1:01 · WAV · 5.0 MB");
+    expect(embed.description).toContain("Draft");
+    expect(embed.description).toContain("Stream only");
+    expect(buttons.map((b: any) => [b.custom_id, b.label, b.style, !!b.disabled])).toEqual([
+      ["cx:publish:t1", "Publish", 1, false],
+      ["cx:infos:t1", "Infos", 2, false],
+      ["cx:delete:t1", "Delete", 4, false],
+    ]);
+    expect(select.custom_id).toBe("cx:mode:t1");
+    expect(select.options.map((o: any) => [o.label, o.default ?? false])).toEqual([
+      ["Stream only", true], ["Download with code", false], ["Free download", false],
+    ]);
+    expect(select.disabled).toBeFalsy();
+  });
+
+  test("a code-mode card shows the code; a published one its link and Unpublish", () => {
+    const { buttons, text } = parts(trackCard(track({ downloadMode: "code", downloadCode: "1234", status: "published" })));
+    expect(text).toContain("Download with code: 1234");
+    expect(text).toContain("Published");
+    expect(text).toContain("https://kapas.dev/cx/ete");
+    expect(buttons[0]).toMatchObject({ custom_id: "cx:unpublish:t1", label: "Unpublish", style: 2 });
+  });
+
+  test("a draft does not show the public link", () => {
+    expect(parts(trackCard(track({}))).text).not.toContain("https://kapas.dev");
+  });
+
+  test("a processing card has no usable component", () => {
+    const { buttons, select, text } = parts(trackCard(track({ processing: "processing", durationMs: null })));
+    expect(text).toContain("Processing…");
+    expect(text).toContain("0:00");
+    expect([...buttons, select].every((c) => c.disabled)).toBe(true);
+  });
+
+  test("an interrupted card says it will retry and stays disabled", () => {
+    const { buttons, select, text } = parts(trackCard(track({ processing: "pending", processingError: "db down" })));
+    expect(text).toContain("Interrupted — will retry");
+    expect(text).not.toContain("Failed");
+    expect([...buttons, select].every((c) => c.disabled)).toBe(true);
+  });
+
+  test("a failed card shows the error and only Delete is enabled", () => {
+    const { buttons, select, text } = parts(trackCard(track({ processing: "failed", processingError: "not audio" })));
+    expect(text).toContain("Failed: not audio");
+    expect(buttons.filter((b: any) => !b.disabled).map((b: any) => b.label)).toEqual(["Delete"]);
+    expect(select.disabled).toBe(true);
+  });
+
+  test("an image is referenced as the card attachment", () => {
+    const opts = trackCard(track({}), Buffer.from([1]));
+    expect(parts(opts).embed.image.url).toBe("attachment://card.png");
+    expect(opts.files).toHaveLength(1);
+    expect(trackCard(track({})).files ?? []).toHaveLength(0);
+  });
+});
+
+describe("other cards", () => {
+  test("receiving, deleted and failed cards", () => {
+    const text = (o: any) => JSON.stringify((o.embeds[0] as any).toJSON());
+    expect(text(receivingCard("a.wav"))).toContain("a.wav");
+    expect(text(deletedCard("Été"))).toContain("Été");
+    expect(text(uploadFailedCard("a.wav", "Too large"))).toContain("Too large");
+    expect(receivingCard("a.wav").components).toEqual([]);
+  });
+});
+
+describe("parseCustomId", () => {
+  test("custom ids round-trip and junk is rejected", () => {
+    expect(parseCustomId("cx:delete-confirm:abc")).toEqual({ action: "delete-confirm", trackId: "abc" });
+    expect(parseCustomId("cx:infos-modal:abc")).toEqual({ action: "infos-modal", trackId: "abc" });
+    expect(parseCustomId("cx:hack:abc")).toBeNull();
+    expect(parseCustomId("cx:publish:")).toBeNull();
+    expect(parseCustomId("other")).toBeNull();
+  });
+});
