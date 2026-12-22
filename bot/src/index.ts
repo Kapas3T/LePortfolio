@@ -5,6 +5,9 @@ import { SiteClient } from "./site.js";
 
 const describe = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
+/** A Discord download that stalls fails after this long (body included), so the upload can be tried again. */
+const DOWNLOAD_TIMEOUT_MS = 600_000;
+
 let config: Config;
 try {
   config = loadConfig(process.env);
@@ -18,7 +21,7 @@ const deps: Deps = {
   site: new SiteClient(config.siteUrl, config.internalToken),
   config,
   async download(url) {
-    const res = await fetch(url);
+    const res = await fetch(url, { signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) });
     if (!res.ok || !res.body) throw new Error(`Discord answered ${res.status} for the file.`);
     return res.body;
   },

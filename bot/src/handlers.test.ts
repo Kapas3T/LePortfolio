@@ -22,13 +22,13 @@ function fakeSite() {
     tracks,
     events,
     bodies,
-    getState: (t: InternalTrack): InternalTrack => ({ ...t, processing: "ready", durationMs: 61_000 }),
+    getState: (t: InternalTrack): InternalTrack => ({ ...t, processing: "ready", liveVersion: t.version, durationMs: 61_000 }),
     createTrack: vi.fn(async (body: ReadableStream<Uint8Array>, meta: CreateMeta) => {
       events.push("create");
       bodies.push(await text(body));
       const t: InternalTrack = {
         ...sampleTrack, id: `t${next++}`, title: meta.title ?? "?", bpm: meta.bpm, key: meta.key,
-        processing: "pending", durationMs: null, original: { name: meta.filename, ext: "wav", size: 3 },
+        processing: "pending", liveVersion: null, durationMs: null, original: { name: meta.filename, ext: "wav", size: 3 },
         discordChannelId: meta.channelId, discordMessageId: meta.messageId,
       };
       tracks.set(t.id, t);
@@ -355,6 +355,19 @@ describe("handleMessage", () => {
     expect(final.description).toContain("a.wav");
     expect(final.description).toContain("The site answered 503.");
     expect(console.log).toHaveBeenCalledWith("upload of a.wav failed after 4 tries: The site answered 503.");
+  });
+
+  test("a Discord download that times out is downloaded and sent again", async () => {
+    const { site, deps, sleeps, download } = setup();
+    download.mockRejectedValueOnce(new DOMException("The operation was aborted due to timeout", "TimeoutError"));
+    const { message, cards } = fakeMessage({ files: [audio("a.wav")] });
+
+    await handleMessage(message, deps);
+
+    expect(sleeps[0]).toBe(2000);
+    expect(download).toHaveBeenCalledTimes(2);
+    expect(site.createTrack).toHaveBeenCalledTimes(1);
+    expect(embedOf(cards[0].last()).title).toBe("A"); // the track's card, not "Upload failed"
   });
 
   test("a refused file fails at once with the site's message", async () => {

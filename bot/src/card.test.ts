@@ -48,24 +48,38 @@ describe("trackCard", () => {
   const usable = ({ buttons, select }: ReturnType<typeof parts>) =>
     [...buttons, select].filter((c: any) => !c.disabled).map((c: any) => c.label ?? c.custom_id);
 
+  // Before a first version is live there is nothing to publish, describe or set a mode for.
   test("a processing card can only be refreshed or deleted", () => {
-    const card = parts(trackCard(track({ processing: "processing", durationMs: null })));
+    const card = parts(trackCard(track({ processing: "processing", liveVersion: null, durationMs: null })));
     expect(card.text).toContain("Processing…");
     expect(card.text).toContain("0:00");
     expect(usable(card)).toEqual(["Refresh", "Delete"]);
   });
 
   test("an interrupted card says it will retry and can only be refreshed or deleted", () => {
-    const card = parts(trackCard(track({ processing: "pending", processingError: "db down" })));
+    const card = parts(trackCard(track({ processing: "pending", processingError: "db down", liveVersion: null })));
     expect(card.text).toContain("Interrupted — will retry");
     expect(card.text).not.toContain("Failed");
     expect(usable(card)).toEqual(["Refresh", "Delete"]);
   });
 
   test("a failed card shows the error and can only be refreshed or deleted", () => {
-    const card = parts(trackCard(track({ processing: "failed", processingError: "not audio" })));
+    const card = parts(trackCard(track({ processing: "failed", processingError: "not audio", liveVersion: null })));
     expect(card.text).toContain("Failed: not audio");
     expect(usable(card)).toEqual(["Refresh", "Delete"]);
+  });
+
+  // Version 1 is still live: the track stays published and can be managed while version 2 fails or is processed.
+  test("a published track whose new version failed shows the failure and keeps every control", () => {
+    const card = parts(trackCard(track({ status: "published", version: 2, liveVersion: 1, processing: "failed", processingError: "not audio" })));
+    expect(card.text).toContain("Failed: not audio");
+    expect(usable(card)).toEqual(["Unpublish", "Infos", "Refresh", "Delete", "cx:mode:t1"]);
+  });
+
+  test("a published track processing a new version keeps every control", () => {
+    const card = parts(trackCard(track({ status: "published", version: 2, liveVersion: 1, processing: "processing" })));
+    expect(card.text).toContain("Processing…");
+    expect(usable(card)).toEqual(["Unpublish", "Infos", "Refresh", "Delete", "cx:mode:t1"]);
   });
 
   test("an image is referenced as the card attachment", () => {

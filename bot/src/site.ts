@@ -23,6 +23,18 @@ export interface CreateMeta extends UploadMeta {
   messageId: string;
 }
 
+/**
+ * How long a call to the site may take, in ms, before it fails with a TimeoutError: then withRetries can try again
+ * instead of waiting forever on a stalled connection. An upload streams a whole file, so it gets much longer.
+ */
+export interface Timeouts {
+  json: number;
+  upload: number;
+}
+export const TIMEOUTS: Timeouts = { json: 30_000, upload: 600_000 };
+
+type RequestOptions = RequestInit & { duplex?: "half" };
+
 async function toError(res: Response): Promise<SiteError> {
   try {
     const data = (await res.json()) as { error?: unknown; message?: unknown };
@@ -42,19 +54,22 @@ export class SiteClient {
     private readonly baseUrl: string,
     private readonly token: string,
     private readonly fetchImpl: FetchLike = fetch,
+    private readonly timeouts: Timeouts = TIMEOUTS,
   ) {}
 
-  private async request(path: string, init: RequestInit & { duplex?: "half" } = {}, headers: Record<string, string> = {}): Promise<Response> {
+  /** The timeout covers the whole call, reading the answer's body included. */
+  private async request(path: string, init: RequestOptions = {}, headers: Record<string, string> = {}, timeoutMs = this.timeouts.json): Promise<Response> {
     const res = await this.fetchImpl(new URL(path, this.baseUrl), {
       ...init,
       headers: { authorization: `Bearer ${this.token}`, ...headers },
+      signal: AbortSignal.timeout(timeoutMs),
     });
     if (!res.ok) throw await toError(res);
     return res;
   }
 
-  private async json(path: string, init?: RequestInit & { duplex?: "half" }, headers?: Record<string, string>): Promise<InternalTrack> {
-    return (await (await this.request(path, init, headers)).json()) as InternalTrack;
+  private async json(path: string, init?: RequestOptions, headers?: Record<string, string>, timeoutMs?: number): Promise<InternalTrack> {
+    return (await (await this.request(path, init, headers, timeoutMs)).json()) as InternalTrack;
   }
 
   private upload(path: string, body: Body, meta: UploadMeta, extra: Record<string, string> = {}) {
@@ -64,7 +79,7 @@ export class SiteClient {
       ...extra,
     };
     if (meta.mime) headers["x-mime"] = meta.mime;
-    return this.json(path, { method: "POST", body, duplex: "half" }, headers);
+    return this.json(path, { method: "POST", body, duplex: "half" }, headers, this.timeouts.upload);
   }
 
   createTrack(body: Body, meta: CreateMeta): Promise<InternalTrack> {
@@ -119,7 +134,7 @@ export class SiteClient {
 
 const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-/** Retries network errors and 5xx answers after each delay; 4xx fail at once. */
+/** Retries network errors (timeouts included) and 5xx answers after each delay; 4xx fail at once. */
 export async function withRetries<T>(
   fn: () => Promise<T>,
   delays: number[] = [2000, 5000, 10000],

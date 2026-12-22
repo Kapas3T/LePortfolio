@@ -79,15 +79,17 @@ export function trackCard(track: InternalTrack, image?: Buffer): BaseMessageOpti
     files.push(new AttachmentBuilder(image, { name: "card.png" }));
   }
 
-  // Refresh and Delete stay usable in every state, so a card is never a dead end.
+  // Refresh and Delete stay usable in every state, so a card is never a dead end. The rest needs a live version:
+  // with one, a new file being processed (or failed) doesn't stop the track from being managed.
+  const locked = track.liveVersion == null;
   const published = track.status === "published";
   const buttons = new ActionRowBuilder<ButtonBuilder>().addComponents(
     new ButtonBuilder()
       .setCustomId(`cx:${published ? "unpublish" : "publish"}:${track.id}`)
       .setLabel(published ? "Unpublish" : "Publish")
       .setStyle(published ? ButtonStyle.Secondary : ButtonStyle.Primary)
-      .setDisabled(busy || failed),
-    new ButtonBuilder().setCustomId(`cx:infos:${track.id}`).setLabel("Infos").setStyle(ButtonStyle.Secondary).setDisabled(busy || failed),
+      .setDisabled(locked),
+    new ButtonBuilder().setCustomId(`cx:infos:${track.id}`).setLabel("Infos").setStyle(ButtonStyle.Secondary).setDisabled(locked),
     new ButtonBuilder().setCustomId(`cx:refresh:${track.id}`).setLabel("Refresh").setStyle(ButtonStyle.Secondary),
     new ButtonBuilder().setCustomId(`cx:delete:${track.id}`).setLabel("Delete").setStyle(ButtonStyle.Danger),
   );
@@ -95,7 +97,7 @@ export function trackCard(track: InternalTrack, image?: Buffer): BaseMessageOpti
     new StringSelectMenuBuilder()
       .setCustomId(`cx:mode:${track.id}`)
       .setPlaceholder("Download mode")
-      .setDisabled(busy || failed)
+      .setDisabled(locked)
       .addOptions(MODES.map((m) => ({ ...m, default: m.value === track.downloadMode }))),
   );
 

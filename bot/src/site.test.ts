@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { SiteClient, SiteError, withRetries } from "./site.js";
+import { SiteClient, SiteError, TIMEOUTS, withRetries } from "./site.js";
 import { sampleTrack } from "./fixtures.js";
 
 const streamOf = (s: string) =>
@@ -81,6 +81,39 @@ describe("SiteClient", () => {
     ]);
     expect(await calls[0].json()).toEqual({ title: "x" });
     expect([...img]).toEqual([1, 2, 3]);
+  });
+});
+
+describe("timeouts", () => {
+  /** A site that answers after `ms`, unless the call is aborted first. */
+  const slowSite = (ms: number[]) => {
+    let call = 0;
+    return (_input: string | URL | Request, init?: RequestInit) => new Promise<Response>((resolve, reject) => {
+      const timer = setTimeout(() => resolve(Response.json(sampleTrack)), ms[call++] ?? 0);
+      init?.signal?.addEventListener("abort", () => {
+        clearTimeout(timer);
+        reject(init.signal!.reason);
+      });
+    });
+  };
+
+  test("are 30 s for JSON calls and 10 minutes for uploads", () => {
+    expect(TIMEOUTS).toEqual({ json: 30_000, upload: 600_000 });
+  });
+
+  test("a JSON call that hangs fails with a timeout; an upload gets longer", async () => {
+    const site = new SiteClient("http://web:3000", "tok", slowSite([200, 200]), { json: 20, upload: 2000 });
+    const err = await site.getTrack("t1").catch((e) => e);
+    expect(err).toMatchObject({ name: "TimeoutError" });
+    expect(await site.addVersion("t1", streamOf("v"), { filename: "v.wav", mime: null })).toEqual(sampleTrack);
+  });
+
+  test("a call that timed out is tried again, like a network error", async () => {
+    const site = new SiteClient("http://web:3000", "tok", slowSite([10_000, 0]), { json: 20, upload: 20 });
+    const waits: number[] = [];
+    const track = await withRetries(() => site.findByMessage("m"), undefined, async (ms) => { waits.push(ms); });
+    expect(track).toEqual(sampleTrack);
+    expect(waits).toEqual([2000]);
   });
 });
 

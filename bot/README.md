@@ -46,13 +46,14 @@ La carte passe par trois états : « Receiving… » pendant l'envoi, « Process
 | Delete | Demande confirmation (« Delete for good »), puis efface le son, ses fichiers et ses statistiques. La carte devient « Deleted ». Toujours actif, même pendant le traitement |
 | Le menu du mode | Stream only, Download with code (un code à 4 chiffres est créé) ou Free download |
 
-Pendant le traitement, et quand il a échoué, seuls « Refresh » et « Delete » sont actifs : une carte n'est jamais bloquée.
+Tant qu'aucune version n'est en ligne (la première en traitement, ou son traitement a échoué), seuls « Refresh » et « Delete » sont actifs : une carte n'est jamais bloquée. Quand une nouvelle version d'un son déjà en ligne est en traitement ou a échoué, la carte le dit (« Processing… » ou « Failed: … ») et tous ses boutons restent actifs : c'est l'ancienne version qui est écoutée.
 
 Les boutons portent l'identifiant du son : ils marchent encore après un redémarrage du bot. Un changement fait depuis l'admin n'est pas envoyé à Discord. La carte reprend l'état du site quand tu appuies sur « Refresh », « Publish » ou « Unpublish », quand tu changes le mode ou quand tu enregistres la fenêtre « Infos », même si le site refuse le changement. Ouvrir « Infos » ou « Delete » ne la redessine pas. Un son supprimé depuis l'admin fait passer la carte en « Deleted » au premier de ces clics, et aussi à l'ouverture d'« Infos » ou de « Delete ».
 
 **Quand ça se passe mal :**
 
 - Si l'envoi échoue, le bot réessaie trois fois (après 2 s, 5 s puis 10 s) en retéléchargeant le fichier depuis Discord à chaque essai. S'il échoue encore, la carte affiche « Upload failed » avec la raison : poste le fichier à nouveau. Un fichier refusé par le site (pas un son, trop gros) échoue tout de suite.
+- Une connexion bloquée ne fait pas attendre le bot indéfiniment : un téléchargement depuis Discord ou un envoi au site abandonne après 10 minutes, les autres appels au site après 30 s. L'abandon compte comme une erreur de réseau, donc l'envoi est réessayé comme ci-dessus.
 - Si le son est toujours en traitement au bout de 10 minutes, la carte l'indique : « Still processing after 10 minutes. Check the admin. » Le son n'est pas perdu, le site continue (ou reprend au redémarrage). Appuie sur « Refresh » plus tard pour mettre la carte à jour, ou suis le son dans l'admin (`/admin`).
 
 ## Les réglages
