@@ -170,6 +170,8 @@ cp .env.example .env   # puis le remplir
 
 `DATABASE_URL`, `MEDIA_DIR` (`/data/media`) et `SITE_INTERNAL_URL` (`http://web:3000`) sont fixés par `compose.yaml`. Le `.env` n'est jamais commité.
 
+Chaque service ne reçoit que ses variables (la liste `environment:` de chaque service dans `compose.yaml`, qui les prend dans `.env`) : le site, exposé à Internet, n'a ni le jeton du bot ni celui du tunnel, et le bot n'a ni le secret OAuth ni celui des adresses signées. Une nouvelle variable s'ajoute donc dans `.env` **et** dans le service qui en a besoin.
+
 **5. Démarrer.**
 
 ```sh

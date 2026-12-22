@@ -1,6 +1,8 @@
 # The whole site on the homelab: database, site, Discord bot and Cloudflare tunnel.
 # No port is published: the only way in is the tunnel (public hostname -> http://web:3000).
 # Own project name: compose.dev.yaml (same folder) also has a `db` service and must not be replaced by this one.
+# The values come from .env (next to this file). Each service gets only the variables it uses: the site, open to
+# the internet, never holds the bot's or the tunnel's token; the bot never holds the OAuth or signing secret.
 name: kapas
 services:
   db:
@@ -21,10 +23,16 @@ services:
   web:
     build: ./kaportfolio
     restart: unless-stopped
-    env_file: .env
     environment:
       DATABASE_URL: postgres://kapas:${POSTGRES_PASSWORD}@db:5432/kapas
       MEDIA_DIR: /data/media
+      PUBLIC_URL: ${PUBLIC_URL}
+      MEDIA_SIGNING_SECRET: ${MEDIA_SIGNING_SECRET}
+      INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN}
+      DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID}
+      DISCORD_CLIENT_SECRET: ${DISCORD_CLIENT_SECRET}
+      ADMIN_DISCORD_ID: ${ADMIN_DISCORD_ID}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
     volumes:
       - media:/data/media
     depends_on:
@@ -40,9 +48,12 @@ services:
   bot:
     build: ./bot
     restart: unless-stopped
-    env_file: .env
     environment:
+      DISCORD_BOT_TOKEN: ${DISCORD_BOT_TOKEN}
+      CX_CHANNEL_ID: ${CX_CHANNEL_ID}
+      ADMIN_DISCORD_ID: ${ADMIN_DISCORD_ID}
       SITE_INTERNAL_URL: http://web:3000
+      INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN}
     depends_on:
       web:
         condition: service_healthy

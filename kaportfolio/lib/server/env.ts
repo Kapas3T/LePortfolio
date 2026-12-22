@@ -9,7 +9,8 @@ function required(name: string): string {
 export const env = {
   get databaseUrl() { return required("DATABASE_URL"); },
   get mediaDir() { return path.resolve(/*turbopackIgnore: true*/ process.env.MEDIA_DIR || "media"); },
-  get publicUrl() { return process.env.PUBLIC_URL || "http://localhost:3000"; },
+  /** Without a trailing slash: links are built as `${publicUrl}/…`. */
+  get publicUrl() { return (process.env.PUBLIC_URL || "http://localhost:3000").replace(/\/+$/, ""); },
   get signingSecret() {
     const value = required("MEDIA_SIGNING_SECRET");
     if (value.length < 32) throw new Error("MEDIA_SIGNING_SECRET must be at least 32 characters");
