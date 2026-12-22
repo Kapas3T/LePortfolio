@@ -1,6 +1,7 @@
 # Each project in this repository keeps its own .gitignore (see kaportfolio/.gitignore).
 node_modules/
 .env*
+!.env.example
 .DS_Store
 .idea/
 

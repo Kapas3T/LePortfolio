@@ -22,31 +22,41 @@ Cahier des charges
 
 ## Ce que contient ce dépôt
 
-| Dossier | Contenu |
+| Dossier ou fichier | Contenu |
 |---|---|
-| [`kaportfolio/`](kaportfolio/) | Le site, une app Next.js. Sa documentation : [`kaportfolio/README.md`](kaportfolio/README.md). |
-
-Les prochaines parties du projet, comme le bot d'upload qui tournera sur le PC de la maison, auront leur propre dossier à côté de `kaportfolio/`.
+| [`kaportfolio/`](kaportfolio/) | Le site, une app Next.js : l'accueil, `/code`, la page `/cx` avec son lecteur, et l'admin. Sa documentation : [`kaportfolio/README.md`](kaportfolio/README.md). |
+| [`bot/`](bot/) | Le bot Discord qui met les sons en ligne. Sa documentation : [`bot/README.md`](bot/README.md). |
+| [`compose.yaml`](compose.yaml) | La pile du homelab : base Postgres, site, bot et tunnel Cloudflare. |
+| [`compose.dev.yaml`](compose.dev.yaml) | Seulement la base Postgres, pour développer. |
+| [`.env.example`](.env.example) | Les variables de `compose.yaml`. |
 
 ## Lancer le site
 
 ```sh
+docker compose -f compose.dev.yaml up -d db   # la base de développement
 cd kaportfolio
 npm install
 npm run dev   # http://localhost:3000
 ```
 
-## Où on en est (20 décembre 2026)
+Les variables du développement sont dans `kaportfolio/.env.example`.
+
+## Où on en est (22 décembre 2026)
 
 | Partie | État |
 |---|---|
 | Accueil | Fait : hero, manifeste, passage de Kapas3T à _CX, projets choisis, contact |
 | About | En partie : le manifeste et la présentation de Kapas3T. Le parcours et les certifications attendront. |
 | Page Kapas3T (`/code`) | Faite : tableau de bord GitHub en direct |
-| Page _CX | À faire, c'est la prochaine étape |
+| Page _CX (`/cx`) | Faite : lecteur, vitesse, téléchargement, accès par code ou ouvert |
+| Bot d'upload | Fait : les sons postés dans un salon Discord deviennent des brouillons |
+| Admin (`/admin`) | Fait : connexion Discord, publication, versions, suppression |
 | Linktree | À faire |
-| Lecteur des inédits et bot d'upload | À faire |
-| Mise en ligne | À faire : Vercel avec `kaportfolio` comme dossier racine, domaine kapas3t.com chez Cloudflare |
+| Mise en ligne | À faire : installer `compose.yaml` sur le homelab, voir ci-dessous |
+
+## Mettre en ligne
+
+Le site tourne sur le homelab avec `compose.yaml`, derrière un tunnel Cloudflare (kapas3t.com). Le pas-à-pas (fichier `.env`, tunnel, sauvegardes, mises à jour) est dans la section « Mettre en ligne » de [`kaportfolio/README.md`](kaportfolio/README.md#mettre-en-ligne).
 
 ## Historique
 
