@@ -1,9 +1,10 @@
 import { existsSync, readdirSync } from "node:fs";
 import path from "node:path";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { closeDb, getDb } from "@/lib/db";
 import { runMigrations } from "@/lib/db/migrate";
+import { tracks } from "@/lib/db/schema";
 import * as ffmpeg from "./ffmpeg";
 import { run } from "./ffmpeg";
 import { makeTone, processedTrack, resetMedia, streamOf, tmp } from "@/test/fixtures";
@@ -198,6 +199,16 @@ test("a track is found by its Discord card, and plays and downloads are counted"
   await recordPlay(t.id);
   await recordDownload(t.id);
   expect(await getTrack(t.id)).toMatchObject({ plays: 2, downloads: 1 });
+});
+
+test("when two tracks share a Discord card, the newest one answers for it", async () => {
+  // A retried upload whose first answer was lost leaves a duplicate draft: replies must reach the newest.
+  const tone = await makeTone(tmp("a.wav"), 1, "wav");
+  const upload = () => createTrack({ body: streamOf(tone), filename: "a.wav", discordChannelId: "c1", discordMessageId: "m1", maxBytes: 2 ** 30 });
+  const older = await upload();
+  await getDb().update(tracks).set({ createdAt: new Date(Date.now() - 60_000) }).where(eq(tracks.id, older.id));
+  const newer = await upload();
+  expect((await getTrackByDiscordMessage("m1"))?.id).toBe(newer.id);
 });
 
 test("a cover is stored by its real image type, and anything else is refused", async () => {

@@ -17,7 +17,7 @@ const MODES: { value: DownloadMode; label: string; description: string }[] = [
   { value: "open", label: "Free download", description: "Best quality" },
 ];
 
-const ACTIONS = ["publish", "unpublish", "infos", "delete", "delete-confirm", "mode", "infos-modal"] as const;
+const ACTIONS = ["publish", "unpublish", "infos", "refresh", "delete", "delete-confirm", "mode", "infos-modal"] as const;
 export type CardAction = (typeof ACTIONS)[number];
 
 export function parseCustomId(id: string): { action: CardAction; trackId: string } | null {
@@ -79,6 +79,7 @@ export function trackCard(track: InternalTrack, image?: Buffer): BaseMessageOpti
     files.push(new AttachmentBuilder(image, { name: "card.png" }));
   }
 
+  // Refresh and Delete stay usable in every state, so a card is never a dead end.
   const published = track.status === "published";
   const buttons = new ActionRowBuilder<ButtonBuilder>().addComponents(
     new ButtonBuilder()
@@ -87,7 +88,8 @@ export function trackCard(track: InternalTrack, image?: Buffer): BaseMessageOpti
       .setStyle(published ? ButtonStyle.Secondary : ButtonStyle.Primary)
       .setDisabled(busy || failed),
     new ButtonBuilder().setCustomId(`cx:infos:${track.id}`).setLabel("Infos").setStyle(ButtonStyle.Secondary).setDisabled(busy || failed),
-    new ButtonBuilder().setCustomId(`cx:delete:${track.id}`).setLabel("Delete").setStyle(ButtonStyle.Danger).setDisabled(busy),
+    new ButtonBuilder().setCustomId(`cx:refresh:${track.id}`).setLabel("Refresh").setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId(`cx:delete:${track.id}`).setLabel("Delete").setStyle(ButtonStyle.Danger),
   );
   const select = new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
     new StringSelectMenuBuilder()

@@ -100,8 +100,14 @@ async function requireTrack(id: string): Promise<Track> {
   return track;
 }
 
+/** The newest track for a card: a retried upload whose first answer was lost may have left an older duplicate. */
 export async function getTrackByDiscordMessage(messageId: string): Promise<Track | null> {
-  const [row] = await getDb().select().from(tracks).where(eq(tracks.discordMessageId, messageId)).limit(1);
+  const [row] = await getDb()
+    .select()
+    .from(tracks)
+    .where(eq(tracks.discordMessageId, messageId))
+    .orderBy(desc(tracks.createdAt))
+    .limit(1);
   return row ?? null;
 }
 

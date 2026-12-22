@@ -93,6 +93,9 @@ function reason(e: unknown): string {
   return e.cause instanceof Error ? `${e.message} (${e.cause.message})` : e.message;
 }
 
+/** Ends a reason with a full stop unless it has one: "The site answered 502." stays as is. */
+const sentence = (text: string) => (/[.!?…]$/.test(text) ? text : `${text}.`);
+
 const isGone = (e: unknown) => e instanceof SiteError && e.status === 404;
 const meta = (file: AttachmentLike) => ({ filename: file.name, mime: file.contentType });
 const notes = (...lines: (string | undefined)[]) => lines.filter(Boolean).join("\n");
@@ -149,7 +152,7 @@ async function followProcessing(card: CardLike, track: InternalTrack, deps: Deps
       await safeEdit(card, plain(deletedCard(track.title)));
     } else {
       log(`lost track of ${track.id}: ${reason(e)}`);
-      await safeEdit(card, await cardFor(track, deps, notes(note, `Lost contact with the site: ${reason(e)}. Check the admin.`)));
+      await safeEdit(card, await cardFor(track, deps, notes(note, `Lost contact with the site: ${sentence(reason(e))} Check the admin.`)));
     }
   }
 }
@@ -172,7 +175,7 @@ export async function handleMessage(message: MessageLike, deps: Deps): Promise<v
     // Only steps before any upload can land here.
     log(`couldn't handle a message: ${reason(e)}`);
     await message
-      .reply({ content: `Couldn't handle this message: ${reason(e)}. Nothing was uploaded: post it again.`, allowedMentions: NO_PING })
+      .reply({ content: `Couldn't handle this message: ${sentence(reason(e))} Nothing was uploaded: post it again.`, allowedMentions: NO_PING })
       .catch((err) => log(`couldn't answer the message: ${reason(err)}`));
   }
 }
@@ -219,7 +222,7 @@ async function uploadNewTracks(message: MessageLike, audio: AttachmentLike[], im
         track = await sendFile(cover, deps, (body) => deps.site.setCover(id, body, meta(cover)));
         log(`set the cover of ${id}`);
       } catch (e) {
-        note = `Cover not set: ${reason(e)}`;
+        note = `Cover not set: ${sentence(reason(e))}`;
       }
     }
     await safeEdit(card, await cardFor(track, deps, note));
@@ -240,6 +243,15 @@ async function updateFromReply(
   let updated = track;
   let newVersion = false;
   const problems: string[] = [];
+  const answer = (content: string) =>
+    message.reply({ content, allowedMentions: NO_PING }).catch((e) => log(`couldn't answer the message: ${reason(e)}`));
+  /** The track was deleted (from the admin, say) since the card was drawn. */
+  const gone = async () => {
+    log(`${track.id} is gone: the reply's files weren't used`);
+    await safeEdit(card, plain(deletedCard(track.title)));
+    const names = [file, image].filter((f) => f !== undefined).map((f) => f.name);
+    await answer(`“${track.title}” no longer exists, so ${names.join(" and ")} ${names.length > 1 ? "weren't" : "wasn't"} used.`);
+  };
 
   if (file) {
     try {
@@ -247,8 +259,8 @@ async function updateFromReply(
       newVersion = true;
       log(`added version ${updated.version} to ${track.id}`);
     } catch (e) {
-      if (isGone(e)) return safeEdit(card, plain(deletedCard(track.title)));
-      problems.push(`Couldn't add ${file.name} as a new version of “${track.title}”: ${reason(e)}`);
+      if (isGone(e)) return gone();
+      problems.push(`Couldn't add ${file.name} as a new version of “${track.title}”: ${sentence(reason(e))}`);
     }
   }
   if (image) {
@@ -256,17 +268,13 @@ async function updateFromReply(
       updated = await sendFile(image, deps, (body) => deps.site.setCover(track.id, body, meta(image)));
       log(`set the cover of ${track.id}`);
     } catch (e) {
-      if (isGone(e)) return safeEdit(card, plain(deletedCard(track.title)));
-      problems.push(`Couldn't set ${image.name} as the cover of “${track.title}”: ${reason(e)}`);
+      if (isGone(e)) return gone();
+      problems.push(`Couldn't set ${image.name} as the cover of “${track.title}”: ${sentence(reason(e))}`);
     }
   }
 
-  if (problems.length > 0) {
-    // The card still shows the track as it is; the reason goes under the reply.
-    await message
-      .reply({ content: problems.join("\n"), allowedMentions: NO_PING })
-      .catch((e) => log(`couldn't answer the message: ${reason(e)}`));
-  }
+  // The card still shows the track as it is; the reason goes under the reply.
+  if (problems.length > 0) await answer(problems.join("\n"));
   if (updated === track) return;
   await safeEdit(card, await cardFor(updated, deps));
   if (newVersion) await followProcessing(card, updated, deps);
@@ -292,6 +300,8 @@ export async function handleInteraction(interaction: InteractionLike, deps: Deps
       if (mode) await change(interaction, id, { downloadMode: mode }, `set ${id} to ${mode}`, deps);
       return;
     }
+    case "refresh":
+      return refresh(interaction, id, deps);
     case "infos":
       return openInfos(interaction, id, deps);
     case "infos-modal":
@@ -315,6 +325,26 @@ async function change(interaction: InteractionLike, id: string, patch: TrackPatc
     return refused(interaction, id, e, deps);
   }
   log(done);
+  await interaction.editReply(await cardFor(track, deps));
+}
+
+/** Redraws the card from the site: the way out of any state, a stuck "Processing…" included. */
+async function refresh(interaction: InteractionLike, id: string, deps: Deps): Promise<void> {
+  await interaction.deferUpdate();
+  let track: InternalTrack | null;
+  try {
+    track = await deps.site.getTrack(id);
+  } catch (e) {
+    log(`couldn't refresh ${id}: ${reason(e)}`);
+    await interaction.followUp({ content: reason(e), flags: EPHEMERAL });
+    return;
+  }
+  if (!track) {
+    log(`${id} is gone`);
+    await interaction.editReply(plain(deletedCard(cardTitle(interaction))));
+    return;
+  }
+  log(`refreshed ${id}`);
   await interaction.editReply(await cardFor(track, deps));
 }
 

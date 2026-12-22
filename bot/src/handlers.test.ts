@@ -273,6 +273,35 @@ describe("handleMessage", () => {
     expect(embedOf(card.last()).image.url).toBe("attachment://card.png");
   });
 
+  test("a reply to a card whose track was just deleted marks it Deleted and says the files weren't used", async () => {
+    const { site, deps } = setup();
+    site.addVersion.mockRejectedValue(new SiteError(404, "not_found", "This track doesn't exist."));
+    const { card } = existing(site);
+    const { message } = fakeMessage({ files: [audio("v2.wav"), image("art.png")], replyTo: card });
+
+    await handleMessage(message, deps);
+
+    expect(embedOf(card.last())).toMatchObject({ title: "Deleted", description: "Été 2026" });
+    expect(site.setCover).not.toHaveBeenCalled();
+    expect(message.reply).toHaveBeenCalledOnce();
+    expect(message.reply.mock.calls[0][0]).toMatchObject({
+      content: "“Été 2026” no longer exists, so v2.wav and art.png weren't used.",
+      allowedMentions: { repliedUser: false },
+    });
+  });
+
+  test("a cover sent to a deleted track says so too", async () => {
+    const { site, deps } = setup();
+    site.setCover.mockRejectedValue(new SiteError(404, "not_found", "This track doesn't exist."));
+    const { card } = existing(site);
+    const { message } = fakeMessage({ files: [image("art.png")], replyTo: card });
+
+    await handleMessage(message, deps);
+
+    expect(embedOf(card.last()).title).toBe("Deleted");
+    expect(message.reply.mock.calls[0][0].content).toBe("“Été 2026” no longer exists, so art.png wasn't used.");
+  });
+
   test("a reply to a message that is not a card is a normal upload", async () => {
     const { site, deps } = setup();
     const other = fakeCard("someone-elses-message");
@@ -364,6 +393,33 @@ describe("handleMessage", () => {
     const final = cards[0].last();
     expect(final.content).toBe("Still processing after 10 minutes. Check the admin.");
     expect(embedOf(final).description).toContain("Processing…");
+    // Not a dead end: the card can still be refreshed or deleted.
+    const usable = componentsOf(final).filter((c: any) => !c.disabled).map((c: any) => c.custom_id);
+    expect(usable).toEqual(["cx:refresh:t1", "cx:delete:t1"]);
+  });
+
+  test("losing the site while processing keeps the card with a note", async () => {
+    const { site, deps } = setup();
+    site.getTrack.mockRejectedValue(new SiteError(502, "unknown", "The site answered 502."));
+    const { message, cards } = fakeMessage({ files: [audio("a.wav")] });
+
+    await handleMessage(message, deps);
+
+    expect(cards[0].last().content).toBe("Lost contact with the site: The site answered 502. Check the admin.");
+  });
+
+  test.each([
+    [new SiteError(401, "unauthorized", "The site answered 401."), "The site answered 401."],
+    [new TypeError("fetch failed", { cause: new Error("connect ECONNREFUSED 127.0.0.1:3000") }), "fetch failed (connect ECONNREFUSED 127.0.0.1:3000)."],
+  ])("a site that can't be asked about a reply says so under the message (%s)", async (error, said) => {
+    const { site, deps } = setup();
+    site.findByMessage.mockRejectedValue(error);
+    const { message } = fakeMessage({ files: [audio("a.wav")], replyTo: fakeCard("card-old") });
+
+    await handleMessage(message, deps);
+
+    expect(site.createTrack).not.toHaveBeenCalled();
+    expect(message.reply.mock.calls[0][0].content).toBe(`Couldn't handle this message: ${said} Nothing was uploaded: post it again.`);
   });
 
   test("a track deleted while processing turns its card into Deleted", async () => {
@@ -381,7 +437,7 @@ describe("handleInteraction", () => {
   test("someone else pressing a button gets an ephemeral refusal and nothing changes", async () => {
     const { site, deps } = setup();
     existing(site);
-    for (const id of ["cx:publish:t1", "cx:delete-confirm:t1", "cx:mode:t1", "cx:infos-modal:t1"]) {
+    for (const id of ["cx:publish:t1", "cx:refresh:t1", "cx:delete-confirm:t1", "cx:mode:t1", "cx:infos-modal:t1"]) {
       const i = fakeInteraction(id, { userId: "someone", values: ["open"], fields: { title: "Hacked" } });
 
       await handleInteraction(i, deps);
@@ -447,6 +503,43 @@ describe("handleInteraction", () => {
     await handleInteraction(i, deps);
 
     expect(embedOf(i.editReply.mock.calls[0][0])).toMatchObject({ title: "Deleted", description: "Old song" });
+  });
+
+  test("Refresh on a still-processing card redraws it as ready once the site says ready", async () => {
+    const { site, deps } = setup();
+    existing(site, { processing: "processing" });
+    const i = fakeInteraction("cx:refresh:t1", { order: site.events });
+
+    await handleInteraction(i, deps);
+
+    expect(site.events).toEqual(["deferUpdate", "get", "editReply"]);
+    const card = i.editReply.mock.calls[0][0];
+    expect(card.content).toBe("");
+    expect(embedOf(card).description).not.toContain("Processing");
+    expect(embedOf(card).image.url).toBe("attachment://card.png");
+    expect(componentsOf(card).every((c: any) => !c.disabled)).toBe(true);
+    expect(console.log).toHaveBeenCalledWith("refreshed t1");
+  });
+
+  test("Refresh on a track that is gone turns the card into Deleted", async () => {
+    const { deps } = setup();
+    const i = fakeInteraction("cx:refresh:t1", { card: fakeCard("card-old", "Old song") });
+
+    await handleInteraction(i, deps);
+
+    expect(i.editReply.mock.calls[0][0]).toMatchObject({ content: "", files: [], components: [] });
+    expect(embedOf(i.editReply.mock.calls[0][0])).toMatchObject({ title: "Deleted", description: "Old song" });
+  });
+
+  test("Refresh when the site can't answer says why privately and leaves the card", async () => {
+    const { site, deps } = setup();
+    site.getTrack.mockRejectedValue(new SiteError(500, "internal", "The site answered 500."));
+    const i = fakeInteraction("cx:refresh:t1");
+
+    await handleInteraction(i, deps);
+
+    expect(i.followUp).toHaveBeenCalledWith({ content: "The site answered 500.", flags: EPHEMERAL });
+    expect(i.editReply).not.toHaveBeenCalled();
   });
 
   test("Infos opens a modal filled with the track's current infos", async () => {

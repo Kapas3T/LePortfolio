@@ -45,7 +45,12 @@ client.on(Events.Error, (e) => console.error(`Discord client error: ${describe(e
 
 async function stop(signal: string) {
   console.log(`${signal}: stopping`);
-  await client.destroy();
+  try {
+    await client.destroy();
+  } catch (e) {
+    // Stopping was asked for: a connection that won't close cleanly is not a crash.
+    console.error(`Couldn't close the Discord connection: ${describe(e)}`);
+  }
   process.exit(0);
 }
 process.once("SIGTERM", () => void stop("SIGTERM"));

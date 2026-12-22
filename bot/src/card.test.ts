@@ -22,6 +22,7 @@ describe("trackCard", () => {
     expect(buttons.map((b: any) => [b.custom_id, b.label, b.style, !!b.disabled])).toEqual([
       ["cx:publish:t1", "Publish", 1, false],
       ["cx:infos:t1", "Infos", 2, false],
+      ["cx:refresh:t1", "Refresh", 2, false],
       ["cx:delete:t1", "Delete", 4, false],
     ]);
     expect(select.custom_id).toBe("cx:mode:t1");
@@ -43,25 +44,28 @@ describe("trackCard", () => {
     expect(parts(trackCard(track({}))).text).not.toContain("https://kapas.dev");
   });
 
-  test("a processing card has no usable component", () => {
-    const { buttons, select, text } = parts(trackCard(track({ processing: "processing", durationMs: null })));
-    expect(text).toContain("Processing…");
-    expect(text).toContain("0:00");
-    expect([...buttons, select].every((c) => c.disabled)).toBe(true);
+  // A card is never a dead end: whatever the state, it can be refreshed or deleted.
+  const usable = ({ buttons, select }: ReturnType<typeof parts>) =>
+    [...buttons, select].filter((c: any) => !c.disabled).map((c: any) => c.label ?? c.custom_id);
+
+  test("a processing card can only be refreshed or deleted", () => {
+    const card = parts(trackCard(track({ processing: "processing", durationMs: null })));
+    expect(card.text).toContain("Processing…");
+    expect(card.text).toContain("0:00");
+    expect(usable(card)).toEqual(["Refresh", "Delete"]);
   });
 
-  test("an interrupted card says it will retry and stays disabled", () => {
-    const { buttons, select, text } = parts(trackCard(track({ processing: "pending", processingError: "db down" })));
-    expect(text).toContain("Interrupted — will retry");
-    expect(text).not.toContain("Failed");
-    expect([...buttons, select].every((c) => c.disabled)).toBe(true);
+  test("an interrupted card says it will retry and can only be refreshed or deleted", () => {
+    const card = parts(trackCard(track({ processing: "pending", processingError: "db down" })));
+    expect(card.text).toContain("Interrupted — will retry");
+    expect(card.text).not.toContain("Failed");
+    expect(usable(card)).toEqual(["Refresh", "Delete"]);
   });
 
-  test("a failed card shows the error and only Delete is enabled", () => {
-    const { buttons, select, text } = parts(trackCard(track({ processing: "failed", processingError: "not audio" })));
-    expect(text).toContain("Failed: not audio");
-    expect(buttons.filter((b: any) => !b.disabled).map((b: any) => b.label)).toEqual(["Delete"]);
-    expect(select.disabled).toBe(true);
+  test("a failed card shows the error and can only be refreshed or deleted", () => {
+    const card = parts(trackCard(track({ processing: "failed", processingError: "not audio" })));
+    expect(card.text).toContain("Failed: not audio");
+    expect(usable(card)).toEqual(["Refresh", "Delete"]);
   });
 
   test("an image is referenced as the card attachment", () => {
@@ -86,6 +90,7 @@ describe("parseCustomId", () => {
   test("custom ids round-trip and junk is rejected", () => {
     expect(parseCustomId("cx:delete-confirm:abc")).toEqual({ action: "delete-confirm", trackId: "abc" });
     expect(parseCustomId("cx:infos-modal:abc")).toEqual({ action: "infos-modal", trackId: "abc" });
+    expect(parseCustomId("cx:refresh:abc")).toEqual({ action: "refresh", trackId: "abc" });
     expect(parseCustomId("cx:hack:abc")).toBeNull();
     expect(parseCustomId("cx:publish:")).toBeNull();
     expect(parseCustomId("other")).toBeNull();

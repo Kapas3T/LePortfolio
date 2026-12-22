@@ -32,7 +32,7 @@ Une tonalité seule ne compte que derrière un séparateur (`|`, `-`, `·`, `,`)
 - avec une image seule : c'est la nouvelle pochette ;
 - avec les deux : nouvelle version et nouvelle pochette.
 
-Le texte d'une réponse est ignoré : pour changer le titre, utilise « Infos ». Une réponse avec plusieurs sons crée de nouveaux sons, comme un message normal. Si la version ou la pochette est refusée, le bot répond sous ton message avec la raison, et la carte ne change pas.
+Le texte d'une réponse est ignoré : pour changer le titre, utilise « Infos ». Une réponse avec plusieurs sons crée de nouveaux sons, comme un message normal. Si la version ou la pochette est refusée, le bot répond sous ton message avec la raison, et la carte ne change pas. Si le son a été supprimé entre-temps (depuis l'admin, par exemple), la carte passe en « Deleted » et le bot répond que tes fichiers n'ont pas été utilisés.
 
 ## La carte
 
@@ -42,15 +42,18 @@ La carte passe par trois états : « Receiving… » pendant l'envoi, « Process
 |---|---|
 | Publish / Unpublish | Publie le son sur `/cx` ou le retire |
 | Infos | Ouvre une fenêtre avec le titre, le BPM, la tonalité, le lien Spotify et le lien SoundCloud. Une valeur refusée par le site (un BPM de 999, par exemple) est expliquée en privé |
-| Delete | Demande confirmation (« Delete for good »), puis efface le son, ses fichiers et ses statistiques. La carte devient « Deleted » |
+| Refresh | Redessine la carte avec l'état actuel du son sur le site. Toujours actif |
+| Delete | Demande confirmation (« Delete for good »), puis efface le son, ses fichiers et ses statistiques. La carte devient « Deleted ». Toujours actif, même pendant le traitement |
 | Le menu du mode | Stream only, Download with code (un code à 4 chiffres est créé) ou Free download |
 
-Les boutons portent l'identifiant du son : ils marchent encore après un redémarrage du bot. Un changement fait depuis l'admin n'est pas envoyé à Discord. La carte se met à jour au prochain clic sur un de ses boutons, et un son supprimé depuis l'admin passe alors en « Deleted ».
+Pendant le traitement, et quand il a échoué, seuls « Refresh » et « Delete » sont actifs : une carte n'est jamais bloquée.
+
+Les boutons portent l'identifiant du son : ils marchent encore après un redémarrage du bot. Un changement fait depuis l'admin n'est pas envoyé à Discord. La carte reprend l'état du site quand tu appuies sur « Refresh », « Publish » ou « Unpublish », quand tu changes le mode ou quand tu enregistres la fenêtre « Infos », même si le site refuse le changement. Ouvrir « Infos » ou « Delete » ne la redessine pas. Un son supprimé depuis l'admin fait passer la carte en « Deleted » au premier de ces clics, et aussi à l'ouverture d'« Infos » ou de « Delete ».
 
 **Quand ça se passe mal :**
 
 - Si l'envoi échoue, le bot réessaie trois fois (après 2 s, 5 s puis 10 s) en retéléchargeant le fichier depuis Discord à chaque essai. S'il échoue encore, la carte affiche « Upload failed » avec la raison : poste le fichier à nouveau. Un fichier refusé par le site (pas un son, trop gros) échoue tout de suite.
-- Si le son est toujours en traitement au bout de 10 minutes, la carte l'indique : « Still processing after 10 minutes. Check the admin. » Le son n'est pas perdu, le site continue (ou reprend au redémarrage). Comme les boutons restent grisés pendant le traitement, suis-le dans l'admin (`/admin`).
+- Si le son est toujours en traitement au bout de 10 minutes, la carte l'indique : « Still processing after 10 minutes. Check the admin. » Le son n'est pas perdu, le site continue (ou reprend au redémarrage). Appuie sur « Refresh » plus tard pour mettre la carte à jour, ou suis le son dans l'admin (`/admin`).
 
 ## Les réglages
 
