@@ -38,12 +38,21 @@ export default function Nav() {
   useEffect(() => {
     let raf = 0;
     let settle = 0;
+    let retry = 0;
+    let retries = 30;
     const check = () => {
       raf = 0;
+      window.clearTimeout(retry);
       const header = headerRef.current;
       if (!header) return;
       // The header ignores pointer events, so hit testing finds what is underneath it.
       const under = document.elementFromPoint(window.innerWidth / 2, header.offsetHeight / 2);
+      // Just after a link, the hit lands on the page itself: a page transition takes the hit testing while it runs,
+      // and the new page may not be drawn yet. Look again shortly (for up to 3 s) instead of guessing.
+      if ((!under || under === document.documentElement || under === document.body) && retries-- > 0) {
+        retry = window.setTimeout(check, 100);
+        return;
+      }
       const surface = under?.closest<HTMLElement>("[data-surface]")?.dataset.surface;
       setTone(surface === "night" ? "night" : "day");
     };
@@ -60,6 +69,7 @@ export default function Nav() {
     return () => {
       cancelAnimationFrame(raf);
       window.clearTimeout(settle);
+      window.clearTimeout(retry);
       window.removeEventListener("scroll", schedule);
       window.removeEventListener("resize", schedule);
     };
