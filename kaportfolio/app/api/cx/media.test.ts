@@ -183,6 +183,9 @@ test("max quality is only served in open mode and supports Safari's bytes=0-1 pr
   expect(full.headers.get("cache-control")).toMatch(/^private\b/);
   expect(full.headers.get("content-length")).toBe(String(flac.length));
   expect(Buffer.from(await full.arrayBuffer())).toEqual(flac);
+  // The player's ?v= only makes a new cache entry per version: whatever it says, the live version is served.
+  const stale = await hqGET(req(`/api/cx/${t.id}/hq?v=99`), params({ id: t.id }));
+  expect(Buffer.from(await stale.arrayBuffer())).toEqual(flac);
   const tail = await hqGET(req(`/api/cx/${t.id}/hq`, { range: "bytes=-10" }), params({ id: t.id }));
   expect(tail.headers.get("content-range")).toBe(`bytes ${flac.length - 10}-${flac.length - 1}/${flac.length}`);
   expect(Buffer.from(await tail.arrayBuffer())).toEqual(flac.subarray(flac.length - 10));
@@ -263,6 +266,38 @@ test("concurrent guesses can't get past the lock, and the right code doesn't lif
   expect((await download(t.id, t.downloadCode!, "6.6.6.6")).status).toBe(429);
 });
 
+test("a code body over 1 KB is refused with 413 before it is read, and counts no try", async () => {
+  const t = await publishedTrack({ mode: "code" });
+  const big = await downloadPOST(
+    req(`/api/cx/${t.id}/download`, { "cf-connecting-ip": "4.4.4.4", "content-length": "1025" }, { method: "POST", body: JSON.stringify({ code: t.downloadCode }) }),
+    params({ id: t.id }),
+  );
+  expect(big.status).toBe(413);
+  expect(await big.json()).toEqual({ error: "too_large" });
+  const wrong = t.downloadCode === "0000" ? "1111" : "0000";
+  expect(await (await download(t.id, wrong, "4.4.4.4")).json()).toEqual({ error: "wrong_code", remaining: 4 });
+});
+
+test("a code body with no length is read up to 1 KB only, then refused with 413", async () => {
+  const t = await publishedTrack({ mode: "code" });
+  // 64 KB of valid JSON holding the right code, pulled 512 bytes at a time: only the first kilobyte or so is read.
+  const json = new TextEncoder().encode(" ".repeat(64 * 1024 - 20) + JSON.stringify({ code: t.downloadCode }).padEnd(20));
+  let pulled = 0;
+  const body = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (pulled * 512 >= json.length) return controller.close();
+      controller.enqueue(json.subarray(pulled * 512, ++pulled * 512));
+    },
+  }, { highWaterMark: 0 });
+  const init = { method: "POST", headers: { "cf-connecting-ip": "3.3.3.3" }, body, duplex: "half" };
+  const res = await downloadPOST(new Request(`http://localhost/api/cx/${t.id}/download`, init as RequestInit), params({ id: t.id }));
+  expect(res.status).toBe(413);
+  expect(pulled).toBeLessThanOrEqual(4);
+  // A small body without a length is still read.
+  const small = { method: "POST", headers: { "cf-connecting-ip": "3.3.3.3" }, body: new Blob([JSON.stringify({ code: t.downloadCode })]).stream(), duplex: "half" };
+  expect((await downloadPOST(new Request(`http://localhost/api/cx/${t.id}/download`, small as RequestInit), params({ id: t.id }))).status).toBe(200);
+});
+
 test("IPv6 visitors are limited by their /64, IPv4-mapped addresses as IPv4", async () => {
   const t = await publishedTrack({ mode: "code" });
   const wrong = t.downloadCode === "0000" ? "1111" : "0000";
@@ -302,7 +337,7 @@ test("the file keeps an accented title in its name and counts the download", asy
   expect(res.status).toBe(200);
   expect(res.headers.get("content-type")).toBe("audio/wav");
   expect(res.headers.get("content-disposition")).toBe(
-    `attachment; filename="Ete 2026 (kapas).wav"; filename*=UTF-8''%C3%89t%C3%A9%202026%20(kapas).wav`,
+    `attachment; filename="Ete 2026 (kapas).wav"; filename*=UTF-8''%C3%89t%C3%A9%202026%20%28kapas%29.wav`,
   );
   expect(Buffer.from(await res.arrayBuffer())).toEqual(await readFile(originalFile(t.id, 1, "wav")));
   expect((await getTrack(t.id))?.downloads).toBe(1);
@@ -312,16 +347,24 @@ test("the file keeps an accented title in its name and counts the download", asy
   await updateTrack(t.id, { title });
   const odd = await file(t.id, await downloadLink(t.id));
   expect(odd.headers.get("content-disposition")).toBe(
-    `attachment; filename="Yoru _ _ _live__ (kapas).wav"; filename*=UTF-8''${encodeURIComponent(`${title} (kapas).wav`)}`,
+    `attachment; filename="Yoru _ _ _live__ (kapas).wav"; filename*=UTF-8''Yoru%20%E5%A4%9C%20%F0%9F%8C%99%20%22live%22%5C%20%28kapas%29.wav`,
   );
   await odd.arrayBuffer();
   expect((await getTrack(t.id))?.downloads).toBe(2);
+
+  // RFC 8187 leaves only letters, digits and !#$&+-.^_`|~ unencoded: an apostrophe (and *) is encoded too.
+  await updateTrack(t.id, { title: "Don't*" });
+  const apostrophe = await file(t.id, await downloadLink(t.id));
+  expect(apostrophe.headers.get("content-disposition")).toBe(
+    `attachment; filename="Don't* (kapas).wav"; filename*=UTF-8''Don%27t%2A%20%28kapas%29.wav`,
+  );
+  await apostrophe.arrayBuffer();
 
   // Without a valid, unexpired signature: nothing, and nothing counted.
   for (const q of ["", query(signPath(`/api/cx/${t.id}/file`, 60, Date.now() - 61_000)), query(signPath(`/api/cx/${t.id}/hq`, 60))]) {
     expect((await file(t.id, q)).status).toBe(403);
   }
-  expect((await getTrack(t.id))?.downloads).toBe(2);
+  expect((await getTrack(t.id))?.downloads).toBe(3);
 });
 
 test("a download serves the live version's original while a newer upload waits", async () => {

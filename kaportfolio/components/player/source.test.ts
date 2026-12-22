@@ -53,7 +53,7 @@ class FakeAudio extends EventTarget {
   }
 }
 
-const track = { id: "t1", slug: "t1", title: "T", downloadMode: "open" } as PublicTrack;
+const track = { id: "t1", slug: "t1", title: "T", downloadMode: "open", version: 3 } as PublicTrack;
 const nextTask = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 let audio: FakeAudio;
@@ -62,6 +62,11 @@ beforeEach(async () => {
   await attachSource(audio as unknown as HTMLAudioElement, track, 0);
   audio.play(); // the listener presses play
   audio.currentTime = 42;
+});
+
+// The hq answer is cached for an hour: a new live version needs a new URL, or a returning listener would mix files.
+test("open tracks stream the live version's max-quality file, by a URL naming the version", () => {
+  expect(audio.src).toBe("/api/cx/t1/hq?v=3");
 });
 
 test("an error reloads once and comes back at the same time, playing", async () => {

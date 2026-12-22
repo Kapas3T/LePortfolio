@@ -10,14 +10,16 @@ const RELOAD_EVERY_MS = 30_000;
 
 /**
  * Points the audio element at the track and returns the function that detaches it again.
- * Open tracks stream the max-quality file; the others stream encrypted HLS, natively where
- * the browser can (Safari), through hls.js (loaded only then) elsewhere.
+ * Open tracks stream the max-quality file, by a URL naming the live version: the answer is cached
+ * for an hour, and a replaced file must not be served from (or mixed with) the old one's cache.
+ * The others stream encrypted HLS, natively where the browser can (Safari), through hls.js
+ * (loaded only then) elsewhere.
  * Native and hq set the source before the first await, so a play() right after still
  * counts as part of the user's tap.
  */
 export async function attachSource(audio: HTMLAudioElement, track: PublicTrack, startAt: number): Promise<() => void> {
   const base = `/api/cx/${track.id}`;
-  if (track.downloadMode === "open") return attachNative(audio, `${base}/hq`, startAt);
+  if (track.downloadMode === "open") return attachNative(audio, `${base}/hq?v=${track.version}`, startAt);
   if (audio.canPlayType("application/vnd.apple.mpegurl") !== "") return attachNative(audio, `${base}/stream.m3u8`, startAt);
   return attachHls(audio, `${base}/stream.m3u8`, startAt);
 }

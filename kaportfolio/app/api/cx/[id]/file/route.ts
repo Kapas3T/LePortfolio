@@ -8,11 +8,13 @@ type Context = { params: Promise<{ id: string }> };
 
 /**
  * `attachment` with both names: `filename` in plain ASCII for old clients (accents dropped, anything else
- * outside printable ASCII, `"` and `\` as `_`), `filename*` with the real name.
+ * outside printable ASCII, `"` and `\` as `_`), `filename*` with the real name, percent-encoded as RFC 8187 asks:
+ * encodeURIComponent leaves `'()*` as they are, which that grammar doesn't allow (every name has "(kapas)").
  */
 function attachment(name: string): string {
   const ascii = name.normalize("NFKD").replace(/\p{M}/gu, "").replace(/[^\x20-\x7e]|["\\]/gu, "_");
-  return `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`;
+  const encoded = encodeURIComponent(name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+  return `attachment; filename="${ascii}"; filename*=UTF-8''${encoded}`;
 }
 
 /** The live version's original upload as "<title> (kapas).<ext>", for a signed link from /download. Counts a download. */

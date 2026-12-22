@@ -7,7 +7,10 @@ import { getTrack } from "@/lib/cx/tracks";
 
 type Context = { params: Promise<{ id: string }> };
 
-/** The live version's max-quality file, with byte ranges so the player can seek. */
+/**
+ * The live version's max-quality file, with byte ranges so the player can seek. The player adds `?v=<live version>`
+ * so a new version gets a new cache entry; the query is not read: what is served is always the live version.
+ */
 export async function GET(request: Request, { params }: Context) {
   const track = await getTrack((await params).id);
   const file = track && canStreamHq(track, await isAdminRequest()) ? hqFile(track) : null;
