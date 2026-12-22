@@ -86,6 +86,8 @@ mv "$APP.new" "$APP"
 # 4. Build, start, wait. Compose builds before it replaces anything, so a failed build leaves the old containers running.
 step "Build and start"
 if ! up; then
+  step "Last lines of the site and the bot"
+  compose logs --no-color --tail 40 web bot >&2 || true
   [ -d "$APP.old" ] || fail "first deploy of $SHORT failed: see the messages above and docker compose logs"
   previous=$(cut -c1-7 "$APP.old/REVISION" 2>/dev/null || echo "the previous version")
   step "$SHORT failed: putting $previous back"
