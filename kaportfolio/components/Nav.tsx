@@ -20,6 +20,15 @@ const direction = (href: string) => [href === "/code" || href === "/cx" ? "nav-f
 // A page's own link, also lit on the pages under it (/cx/<slug> belongs to Sound).
 const isHere = (to: string, pathname: string) => to.startsWith("/") && (pathname === to || pathname.startsWith(`${to}/`));
 
+type Tone = "day" | "night";
+
+/**
+ * The tone a page has under the nav before hit testing can tell: the sound pages and the admin are night from top
+ * to bottom. It is the server's first paint (no light band over a night page while the page loads) and the answer
+ * when hit testing never finds the page.
+ */
+export const routeTone = (pathname: string): Tone => (/^\/(cx|admin)(\/|$)/.test(pathname) ? "night" : "day");
+
 /**
  * The nav takes the color of whatever surface sits under it: ink on the light code side,
  * paper on the night side. Sections say which they are with data-surface. A scrim of that
@@ -30,9 +39,9 @@ export default function Nav() {
   const headerRef = useRef<HTMLElement>(null);
   const menuRef = useRef<HTMLDialogElement>(null);
   const closeTimer = useRef(0);
-  const [tone, setTone] = useState<"day" | "night">("day");
-  const [menuOpen, setMenuOpen] = useState(false);
   const pathname = usePathname();
+  const [tone, setTone] = useState<Tone>(() => routeTone(pathname));
+  const [menuOpen, setMenuOpen] = useState(false);
   const home = pathname === "/";
 
   useEffect(() => {
@@ -48,12 +57,13 @@ export default function Nav() {
       // The header ignores pointer events, so hit testing finds what is underneath it.
       const under = document.elementFromPoint(window.innerWidth / 2, header.offsetHeight / 2);
       // Just after a link, the hit lands on the page itself: a page transition takes the hit testing while it runs,
-      // and the new page may not be drawn yet. Look again shortly (for up to 3 s) instead of guessing.
-      if ((!under || under === document.documentElement || under === document.body) && retries-- > 0) {
-        retry = window.setTimeout(check, 100);
+      // and the new page may not be drawn yet. Look again shortly (for up to 3 s), then go by the route.
+      if (!under || under === document.documentElement || under === document.body) {
+        if (retries-- > 0) retry = window.setTimeout(check, 100);
+        else setTone(routeTone(pathname));
         return;
       }
-      const surface = under?.closest<HTMLElement>("[data-surface]")?.dataset.surface;
+      const surface = under.closest<HTMLElement>("[data-surface]")?.dataset.surface;
       setTone(surface === "night" ? "night" : "day");
     };
     const schedule = () => {
