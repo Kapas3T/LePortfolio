@@ -54,6 +54,9 @@ for name in $(grep -oE '\$\{[A-Z0-9_]+:\?' "$SRC/compose.yaml" | sed -E 's/^\$\{
   grep -Eq "^${name}=.+" "$ENV_FILE" || missing+=("$name")
 done
 ((${#missing[@]} == 0)) || fail "empty or missing in $ENV_FILE: ${missing[*]}"
+# The password goes into postgres://kapas:<password>@db:5432/kapas: a / @ # ? : or % would break that address.
+grep -Eq '^POSTGRES_PASSWORD=[A-Za-z0-9._~-]+$' "$ENV_FILE" ||
+  fail "POSTGRES_PASSWORD may only hold letters, digits and . _ ~ - (generate one with: openssl rand -hex 32)"
 
 # One deploy at a time, even when one is started by hand while the runner deploys.
 exec 9>"$STACK/.deploy.lock"
@@ -86,8 +89,13 @@ mv "$APP.new" "$APP"
 # 4. Build, start, wait. Compose builds before it replaces anything, so a failed build leaves the old containers running.
 step "Build and start"
 if ! up; then
-  step "Last lines of the site and the bot"
-  compose logs --no-color --tail 40 web bot >&2 || true
+  # Logs can quote secrets (a database address, for one): shown on the machine, never in GitHub's run logs.
+  if [ -z "${GITHUB_ACTIONS:-}" ]; then
+    step "Last lines of the site and the bot"
+    compose logs --no-color --tail 40 web bot >&2 || true
+  else
+    step "The site's and the bot's logs are on KaNas: cd ~/kapas/app && docker compose logs --tail 60 web bot"
+  fi
   [ -d "$APP.old" ] || fail "first deploy of $SHORT failed: see the messages above and docker compose logs"
   previous=$(cut -c1-7 "$APP.old/REVISION" 2>/dev/null || echo "the previous version")
   step "$SHORT failed: putting $previous back"
