@@ -158,7 +158,7 @@ cp .env.example .env   # puis le remplir
 
 | Variable | Rôle |
 |---|---|
-| `POSTGRES_PASSWORD` | Mot de passe de la base (`DATABASE_URL` est construite à partir de lui) |
+| `POSTGRES_PASSWORD` | Mot de passe de la base (`DATABASE_URL` est construite à partir de lui). Le générer avec `openssl rand -hex 32` : un caractère spécial casserait l'adresse |
 | `PUBLIC_URL` | `https://kapas3t.com` |
 | `MEDIA_SIGNING_SECRET` | Secret des adresses signées, 32 caractères ou plus : `openssl rand -hex 32` |
 | `INTERNAL_API_TOKEN` | Secret partagé par le site et le bot : `openssl rand -hex 32` |
@@ -179,14 +179,27 @@ docker compose logs -f web bot   # migrations appliquées, puis « Ready as … 
 
 Les migrations de la base se lancent toutes seules au démarrage du site.
 
-**Sauvegardes.** Deux choses à sauvegarder : la base et le volume `media` (les sons, les versions HLS et les pochettes).
+**Sauvegardes.** Deux choses à sauvegarder : la base et le volume `media` (les sons, les versions HLS et les pochettes). Les volumes de `compose.yaml` s'appellent `kapas_pgdata` et `kapas_media` (visibles avec `docker volume ls`).
 
 ```sh
-docker compose exec db pg_dump -U kapas kapas > backup.sql
+docker compose exec -T db pg_dump -U kapas --clean --if-exists kapas > backup.sql
 docker run --rm -v kapas_media:/media -v "$PWD":/backup debian:bookworm-slim tar czf /backup/media.tar.gz -C /media .
 ```
 
-Restaurer la base : `docker compose exec -T db psql -U kapas kapas < backup.sql`.
+Le `-T` est nécessaire : sans lui, un terminal peut transformer les fins de ligne et abîmer la sauvegarde.
+
+**Restaurer.** Arrêter le site et le bot pour qu'ils n'écrivent rien pendant ce temps :
+
+```sh
+docker compose stop web bot
+docker compose exec -T db psql -U kapas kapas < backup.sql
+# le volume media, rendu à l'utilisateur `node` (uid 1000) pour que le site puisse y écrire
+docker run --rm -v kapas_media:/media -v "$PWD":/backup debian:bookworm-slim \
+  sh -c 'tar xzf /backup/media.tar.gz -C /media && chown -R 1000:1000 /media'
+docker compose up -d
+```
+
+Le `--clean --if-exists` de la sauvegarde fait supprimer puis recréer les tables à la restauration. Sur une machine neuve, on part d'une base vide : `docker compose up -d db`, restaurer, puis `docker compose up -d`. Pour repartir d'une base vide sur une machine qui a déjà servi : `docker compose down`, `docker volume rm kapas_pgdata`, `docker compose up -d db`, puis restaurer.
 
 **Mises à jour.**
 
