@@ -149,6 +149,8 @@ Invitations (permissions : voir le salon, envoyer des messages, intégrer des li
 
 **3. Le tunnel Cloudflare.** Dans Cloudflare Zero Trust, Networks, Tunnels : créer un tunnel, copier son jeton dans `TUNNEL_TOKEN`, et ajouter un nom d'hôte public `kapas3t.com` vers le service `http://web:3000`. Les enregistrements MX du routage des mails ne changent pas.
 
+Toujours chez Cloudflare, sur la zone kapas3t.com : **désactiver « Email Address Obfuscation »** (Security, Settings, ou l'ancien menu Scrape Shield ; ou une Configuration Rule qui la coupe pour tout le site). Elle est activée par défaut sur un domaine passé par le proxy : elle réécrit le lien `mailto:contact@kapas3t.com` du bas de chaque page en `/cdn-cgi/l/email-protection…`, et le HTML reçu ne correspond plus à celui de React, ce qui casse l'hydratation de toute page qui a ce lien.
+
 **4. Le fichier `.env`.** Sur le homelab, à la racine du dépôt :
 
 ```sh
@@ -180,6 +182,8 @@ docker compose logs -f web bot   # migrations appliquées, puis « Ready as … 
 ```
 
 Les migrations de la base se lancent toutes seules au démarrage du site.
+
+**Après la mise en ligne.** Ouvrir https://kapas3t.com, `/cx` et `/code` avec la console du navigateur ouverte : aucune erreur d'hydratation (« Hydration failed », « didn't match ») ne doit s'y trouver. S'il y en a une, vérifier d'abord que l'Email Address Obfuscation de Cloudflare est bien coupée (étape 3), puis vider le cache de Cloudflare.
 
 **Sauvegardes.** Deux choses à sauvegarder : la base et le volume `media` (les sons, les versions HLS et les pochettes). Les volumes de `compose.yaml` s'appellent `kapas_pgdata` et `kapas_media` (visibles avec `docker volume ls`).
 
