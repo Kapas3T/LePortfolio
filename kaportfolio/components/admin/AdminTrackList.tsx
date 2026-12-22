@@ -50,7 +50,9 @@ const PILL =
 const FIELD =
   "admin-field min-w-0 border border-paper/20 max-md:text-[1rem] bg-paper/[0.04] text-paper outline-none placeholder:text-dim-night focus:border-signal-night focus:ring-1 focus:ring-signal-night";
 
-const isWorking = (t: InternalTrack) => t.processing === "pending" || t.processing === "processing";
+/** A file queued or going through processing now. An interrupted one waits for the server to restart: no polling for it. */
+export const isBeingProcessed = (t: InternalTrack) =>
+  (t.processing === "pending" && !t.processingError) || t.processing === "processing";
 
 /** What processing is doing, in the admin's words; nothing once the file is ready. A new file for a live track says so. */
 function processingLabel(t: InternalTrack): string | null {
@@ -69,11 +71,12 @@ function processingLabel(t: InternalTrack): string | null {
 
 /**
  * Every track, newest first, drafts included: what it is, its state, its counters, and what can be done to it. While a
- * file is waiting for or going through processing, the page refreshes every 2 s, and stops once none is.
+ * file is waiting for or going through processing, the page refreshes every 2 s, and stops once none is (an
+ * interrupted file only starts again with the server).
  */
 export default function AdminTrackList({ tracks }: { tracks: AdminTrack[] }) {
   const router = useRouter();
-  const working = tracks.some((t) => isWorking(t.info));
+  const working = tracks.some((t) => isBeingProcessed(t.info));
 
   useEffect(() => {
     if (!working) return;
