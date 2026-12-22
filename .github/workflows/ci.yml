@@ -46,7 +46,12 @@ jobs:
           cache: npm
           cache-dependency-path: kaportfolio/package-lock.json
       - name: Install ffmpeg (the tests prepare real audio)
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg
+        timeout-minutes: 5
+        # Without man-db's index rebuild, which can stall apt for many minutes on GitHub's Ubuntu images.
+        run: |
+          sudo rm -f /var/lib/man-db/auto-update
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends ffmpeg
       - run: npm ci
       - name: Lint
         run: npm run lint
