@@ -86,6 +86,13 @@ test("starting the login sets a short-lived state cookie sent only to the callba
   expect(cookie).toContain("Path=/api/auth/discord");
 });
 
+test("without an admin id, the login says so instead of sending the visitor to Discord", async () => {
+  vi.stubEnv("ADMIN_DISCORD_ID", "");
+  const res = await startGET();
+  expect(res.headers.get("location")).toBe("http://localhost:3000/admin/login?error=setup");
+  expect(setCookie(res, "cx_oauth_state")).toBeUndefined();
+});
+
 test("Discord answers that aren't a clean success are failures", async () => {
   await expect(exchangeCode("c", async () => new Response("no", { status: 400 }))).rejects.toThrow();
   await expect(exchangeCode("c", async () => new Response("<html>", { status: 200 }))).rejects.toThrow();
@@ -143,7 +150,7 @@ test("the callback checks the state before asking Discord anything", async () =>
   expect(fetchMock).not.toHaveBeenCalled();
 });
 
-test("any Discord failure, a missing code or an unset admin id gives error=failed and no session", async () => {
+test("any Discord failure or a missing code gives error=failed, an unset admin id error=setup, and no session", async () => {
   const failed = "http://localhost:3000/admin/login?error=failed";
   const log = vi.spyOn(console, "error").mockImplementation(() => {});
   stubDiscord(ADMIN, { tokenStatus: 500 });
@@ -167,7 +174,7 @@ test("any Discord failure, a missing code or an unset admin id gives error=faile
   // An empty admin id never matches anything, not even an empty Discord id.
   vi.stubEnv("ADMIN_DISCORD_ID", "");
   res = await callback("?code=c&state=a", "cx_oauth_state=a");
-  expect(res.headers.get("location")).toBe(failed);
+  expect(res.headers.get("location")).toBe("http://localhost:3000/admin/login?error=setup");
   expect(log.mock.calls.flat().join(" ")).toContain("ADMIN_DISCORD_ID");
   expect(setCookie(res, "cx_session")).toBeUndefined();
   expect(await getDb().select().from(sessions)).toHaveLength(0);

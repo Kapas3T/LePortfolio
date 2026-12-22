@@ -37,7 +37,7 @@ export async function GET(request: NextRequest) {
       adminId = env.adminDiscordId;
     } catch {
       console.error("Admin login refused: ADMIN_DISCORD_ID is not set");
-      return finish("/admin/login?error=failed");
+      return finish("/admin/login?error=setup");
     }
     const userId = await fetchUserId(await exchangeCode(code));
     if (userId !== adminId) return finish("/admin/login?error=denied");

@@ -13,6 +13,7 @@ const ERRORS: Record<string, string> = {
   state: "The login took too long or came from another tab. Try again.",
   denied: "This account can't open the admin.",
   failed: "Discord didn't answer. Try again.",
+  setup: "Login isn't set up on this server yet: ADMIN_DISCORD_ID is missing.",
 };
 
 export default function AdminLoginPage({ searchParams }: { searchParams: Promise<{ error?: string | string[] }> }) {

@@ -5,6 +5,12 @@ import { env } from "@/lib/server/env";
 
 /** Sends the visitor to Discord with a one-time state that only the callback gets back. */
 export async function GET() {
+  // No admin configured: no account could get in, so say so rather than round-trip through Discord.
+  if (!process.env.ADMIN_DISCORD_ID) {
+    const res = NextResponse.redirect(new URL("/admin/login?error=setup", env.publicUrl));
+    res.headers.set("cache-control", "no-store");
+    return res;
+  }
   const state = randomBytes(16).toString("hex");
   const res = NextResponse.redirect(authorizeUrl(state));
   res.cookies.set({
