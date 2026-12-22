@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { waitForProcessing } from "./poll.js";
+import { ProcessingTimeout, TrackGone, waitForProcessing } from "./poll.js";
+import { SiteError } from "./site.js";
 import { sampleTrack } from "./fixtures.js";
 import type { InternalTrack, ProcessingState } from "./types.js";
 
@@ -30,8 +31,31 @@ describe("waitForProcessing", () => {
     await expect(waitForProcessing(site, "t1", opts)).rejects.toThrow("Processing took more than 10 minutes");
   });
 
+  test("a transient site error does not stop the wait", async () => {
+    let t = 0;
+    let n = 0;
+    const site = {
+      getTrack: async () => {
+        n++;
+        if (n === 2) throw new SiteError(502, "unknown", "The site answered 502.");
+        if (n === 3) throw new TypeError("fetch failed");
+        return at(n < 5 ? "processing" : "ready");
+      },
+    };
+    const track = await waitForProcessing(site, "t1", { sleep: async (ms) => { t += ms; }, now: () => t });
+    expect(track.processing).toBe("ready");
+    expect(n).toBe(5);
+  });
+
+  test("the timeout carries the latest state of the track", async () => {
+    const { site, opts } = setup([at("processing")]);
+    const err = await waitForProcessing(site, "t1", opts).catch((e) => e);
+    expect(err).toBeInstanceOf(ProcessingTimeout);
+    expect(err.track.processing).toBe("processing");
+  });
+
   test("throws when the track disappeared", async () => {
     const { site, opts } = setup([null]);
-    await expect(waitForProcessing(site, "t1", opts)).rejects.toThrow("Track not found");
+    await expect(waitForProcessing(site, "t1", opts)).rejects.toThrow(TrackGone);
   });
 });

@@ -48,6 +48,13 @@ describe("SiteClient", () => {
     expect(err.message).toBe("The site answered 502.");
   });
 
+  test("an error body with only a code keeps the code and gets a generic message", async () => {
+    const { site } = client(() => Response.json({ error: "unauthorized" }, { status: 401 }));
+    const err = await site.getTrack("t1").catch((e) => e);
+    expect(err).toBeInstanceOf(SiteError);
+    expect(err).toMatchObject({ status: 401, code: "unauthorized", message: "The site answered 401." });
+  });
+
   test("getTrack and findByMessage return null on 404", async () => {
     const { site, calls } = client(() => Response.json({ error: "not_found", message: "no" }, { status: 404 }));
     expect(await site.getTrack("t1")).toBeNull();

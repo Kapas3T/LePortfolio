@@ -21,6 +21,15 @@ export function titleFromFilename(name: string): string {
   return base ? base[0].toUpperCase() + base.slice(1) : "Untitled";
 }
 
+const TITLE_MAX = 100;
+
+/** Fits a title to the site's 100 characters (code points, like the site counts them). */
+export function fitTitle(title: string): string {
+  const chars = [...title.trim()];
+  if (chars.length <= TITLE_MAX) return chars.join("");
+  return `${chars.slice(0, TITLE_MAX - 1).join("").trimEnd()}…`;
+}
+
 export interface Caption {
   title: string | null;
   bpm: number | null;

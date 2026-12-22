@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { normalizeKey, parseCaption, titleFromFilename } from "./parse";
+import { fitTitle, normalizeKey, parseCaption, titleFromFilename } from "./parse";
 
 test.each([
   ["Late night prod 140 Fm", { title: "Late night prod", bpm: 140, key: "Fm" }],
@@ -36,3 +36,13 @@ test.each([
 
 test.each([["late_night_v3.wav", "Late night v3"], ["BOUNCE-final  mix.mp3", "BOUNCE final mix"], [".wav", "Untitled"]])(
   "titleFromFilename(%j)", (i, o) => expect(titleFromFilename(i)).toBe(o));
+
+test("titles fit the site's 100 characters, counting emoji and accents as one", () => {
+  const exact = "é".repeat(100);
+  expect(fitTitle(`  ${exact}  `)).toBe(exact);
+  const long = fitTitle("🎧".repeat(150));
+  expect([...long]).toHaveLength(100);
+  expect(long.endsWith("…")).toBe(true);
+  expect(fitTitle(`${"a".repeat(98)} bcd`)).toBe(`${"a".repeat(98)}…`);
+  expect(fitTitle("Short")).toBe("Short");
+});

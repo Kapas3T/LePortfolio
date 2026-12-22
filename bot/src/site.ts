@@ -26,8 +26,10 @@ export interface CreateMeta extends UploadMeta {
 async function toError(res: Response): Promise<SiteError> {
   try {
     const data = (await res.json()) as { error?: unknown; message?: unknown };
-    if (typeof data.error === "string" && typeof data.message === "string") {
-      return new SiteError(res.status, data.error, data.message);
+    if (typeof data.error === "string") {
+      // 401, 403 and 500 bodies carry only the code.
+      const message = typeof data.message === "string" ? data.message : `The site answered ${res.status}.`;
+      return new SiteError(res.status, data.error, message);
     }
   } catch {
     // not the API's JSON
