@@ -11,7 +11,7 @@ services:
     environment:
       POSTGRES_USER: kapas
       POSTGRES_DB: kapas
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in the .env}
     volumes:
       - pgdata:/var/lib/postgresql
     healthcheck:
@@ -24,14 +24,14 @@ services:
     build: ./kaportfolio
     restart: unless-stopped
     environment:
-      DATABASE_URL: postgres://kapas:${POSTGRES_PASSWORD}@db:5432/kapas
+      DATABASE_URL: postgres://kapas:${POSTGRES_PASSWORD:?set it in the .env}@db:5432/kapas
       MEDIA_DIR: /data/media
-      PUBLIC_URL: ${PUBLIC_URL}
-      MEDIA_SIGNING_SECRET: ${MEDIA_SIGNING_SECRET}
-      INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN}
-      DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID}
-      DISCORD_CLIENT_SECRET: ${DISCORD_CLIENT_SECRET}
-      ADMIN_DISCORD_ID: ${ADMIN_DISCORD_ID}
+      PUBLIC_URL: ${PUBLIC_URL:?set it in the .env}
+      MEDIA_SIGNING_SECRET: ${MEDIA_SIGNING_SECRET:?set it in the .env}
+      INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:?set it in the .env}
+      DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID:?set it in the .env}
+      DISCORD_CLIENT_SECRET: ${DISCORD_CLIENT_SECRET:?set it in the .env}
+      ADMIN_DISCORD_ID: ${ADMIN_DISCORD_ID:?set it in the .env}
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}
     volumes:
       - media:/data/media
@@ -49,11 +49,11 @@ services:
     build: ./bot
     restart: unless-stopped
     environment:
-      DISCORD_BOT_TOKEN: ${DISCORD_BOT_TOKEN}
-      CX_CHANNEL_ID: ${CX_CHANNEL_ID}
-      ADMIN_DISCORD_ID: ${ADMIN_DISCORD_ID}
+      DISCORD_BOT_TOKEN: ${DISCORD_BOT_TOKEN:?set it in the .env}
+      CX_CHANNEL_ID: ${CX_CHANNEL_ID:?set it in the .env}
+      ADMIN_DISCORD_ID: ${ADMIN_DISCORD_ID:?set it in the .env}
       SITE_INTERNAL_URL: http://web:3000
-      INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN}
+      INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:?set it in the .env}
     depends_on:
       web:
         condition: service_healthy
@@ -63,7 +63,7 @@ services:
     restart: unless-stopped
     command: tunnel --no-autoupdate run
     environment:
-      TUNNEL_TOKEN: ${TUNNEL_TOKEN}
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?set it in the .env}
     depends_on:
       - web
 

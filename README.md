@@ -29,6 +29,8 @@ Cahier des charges
 | [`compose.yaml`](compose.yaml) | La pile du homelab : base Postgres, site, bot et tunnel Cloudflare. |
 | [`compose.dev.yaml`](compose.dev.yaml) | Seulement la base Postgres, pour développer. |
 | [`.env.example`](.env.example) | Les variables de `compose.yaml`. |
+| [`deploy/deploy.sh`](deploy/deploy.sh) | La mise en ligne sur le homelab : sauvegarde, reconstruction, vérification, retour à la version d'avant si ça rate. |
+| [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | Les vérifications à chaque push (lint, types, tests, build), puis la mise en ligne automatique sur le KaNas pour `main`. |
 
 ## Lancer le site
 
@@ -52,11 +54,12 @@ Les variables du développement sont dans `kaportfolio/.env.example`.
 | Bot d'upload | Fait : les sons postés dans un salon Discord deviennent des brouillons |
 | Admin (`/admin`) | Fait : connexion Discord, publication, versions, suppression |
 | Linktree | À faire |
-| Mise en ligne | À faire : installer `compose.yaml` sur le homelab, voir ci-dessous |
+| CI/CD | Fait : vérifications à chaque push, mise en ligne automatique de `main` sur le KaNas |
+| Mise en ligne | À faire : le `.env` et le runner GitHub sur le KaNas, puis le tunnel, voir ci-dessous |
 
 ## Mettre en ligne
 
-Le site tourne sur le homelab avec `compose.yaml`, derrière un tunnel Cloudflare (kapas3t.com). Le pas-à-pas (fichier `.env`, tunnel, sauvegardes, mises à jour) est dans la section « Mettre en ligne » de [`kaportfolio/README.md`](kaportfolio/README.md#mettre-en-ligne).
+Le site tourne sur le homelab (le KaNas) avec `compose.yaml`, derrière un tunnel Cloudflare (kapas3t.com). Chaque push sur `main` qui passe les vérifications y est mis en ligne tout seul. Le pas-à-pas (fichier `.env`, tunnel, sauvegardes, mises à jour) est dans la section « Mettre en ligne » de [`kaportfolio/README.md`](kaportfolio/README.md#mettre-en-ligne), et le CI/CD dans « [Déploiement automatique](kaportfolio/README.md#déploiement-automatique) ».
 
 ## Historique
 
