@@ -9,6 +9,9 @@ import { sessions } from "@/lib/db/schema";
 import { authorizeUrl, exchangeCode, fetchUserId } from "./discord";
 import { createSession, hashToken, readSession } from "./session";
 
+// connection() only works inside a request that Next serves.
+vi.mock("next/server", async (original) => ({ ...(await original<typeof import("next/server")>()), connection: async () => {} }));
+
 const ADMIN = "111111111111111111";
 
 beforeAll(async () => { await runMigrations(); });
